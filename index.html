@@ -38,7 +38,13 @@ p{margin:14px 0 4px}
 .lb b{font-weight:600;font-size:14px}
 .lb small{margin:0;font-size:12px}
 .lb.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 22%,transparent)}
-.gta .leaflet-tile-pane{filter:saturate(.5) sepia(.25) contrast(1.06) brightness(.95)}
+.pin .wt{position:absolute;top:-8px;left:-8px;width:16px;height:16px;border-radius:50%;background:#2f7bff;color:#fff;font:700 10px/16px sans-serif;text-align:center;font-style:normal;border:1px solid #fff}
+.home{width:34px;height:34px;border-radius:50%;background:#e8a317;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 0 0 3px #e8a31766}
+.li{display:grid;grid-template-columns:30px 1fr auto;align-items:center;column-gap:10px;width:100%;text-align:left;padding:9px 4px;border:0;border-bottom:1px solid var(--ln);background:none;color:var(--ink);font:inherit}
+.li span{font-size:20px;text-align:center}
+.li b{font-weight:600;display:block}
+.li small{margin:0;font-size:12px}
+.li em{font-style:normal;font-weight:600;background:#fff;color:#111;border-radius:10px;padding:1px 8px;font-size:13px}
 .pin{width:30px;height:30px;border-radius:50%;background:#141a17;border:3px solid var(--c);display:flex;align-items:center;justify-content:center;font-size:15px;position:relative}
 .pin.v{background:var(--c)}
 .pin .ck{position:absolute;top:-8px;right:-8px;width:16px;height:16px;border-radius:50%;background:#2fc85a;color:#fff;font:700 10px/16px sans-serif;text-align:center;font-style:normal;border:1px solid #fff}
@@ -47,14 +53,15 @@ p{margin:14px 0 4px}
 .me{width:16px;height:16px;border-radius:50%;background:#2f7bff;border:3px solid #fff;box-shadow:0 0 0 4px #2f7bff55}
 .leaflet-container{font-family:Oswald,sans-serif}
 </style></head>
-<body class="gta">
+<body>
 <header id="hud"><span id="st"></span><span id="hint"></span></header>
 <main id="stage"><div id="map"></div><section id="sheet"></section></main>
 <nav id="bar">
-<button data-a="mode" data-m="pan" class="on"><b>✋</b>Pan</button>
+<button data-a="mode" data-m="pan" class="on"><b>✋</b>Explore</button>
 <button data-a="mode" data-m="reveal"><b>🌫️</b>Reveal</button>
 <button data-a="mode" data-m="poi"><b>➕</b>Add</button>
 <button data-a="places"><b>🧭</b>Places</button>
+<button data-a="log"><b>📖</b>Log</button>
 <button data-a="menu"><b>🗺️</b>Map</button>
 <button data-a="loc" id="loc"><b>◎</b>GPS</button>
 </nav>
@@ -81,8 +88,8 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const SM=L.Projection.SphericalMercator;
 
-let S={pois:[],meta:{},view:null,base:'streets',gta:true,lands:true,hideFog:false,auto:false}, rev=new Set();
-let mode='pan',brush=400,pLayer='mine',gps=null,watch=null,gpsMarker=null,curId=null;
+let S={pois:[],meta:{},view:null,base:'streets',lands:true,hideFog:false,home:{lat:48.213289,lon:-114.369776,addr:'117 Cyclone Dr, Kalispell, MT'}}, rev=new Set();
+let mode='pan',brush=400,pLayer='mine',gps=null,watch=null,gpsMarker=null,curId=null,settingHome=false,homeMarker=null,fromLog=false,logTab='v',logSort='rating',logFilter=null;
 const ON={};            /* layer switches. Never saved, so every layer starts off. */
 const IDX={};Object.keys(LAYERS).forEach(k=>IDX[k]=new Map());
 
@@ -91,7 +98,7 @@ S.pois=(S.pois||[]).map(p=>({...p,cu:1,layer:p.layer||MIG[p.cat]||'mine'}));
 S.meta=S.meta||{};
 let st;
 function save(){clearTimeout(st);st=setTimeout(()=>{
-  Object.keys(S.meta).forEach(k=>{const m=S.meta[k];if(!m.v&&!m.r&&!m.n&&!m.nm&&!m.del)delete S.meta[k]});
+  Object.keys(S.meta).forEach(k=>{const m=S.meta[k];if(!m.v&&!m.r&&!m.n&&!m.nm&&!m.w&&!m.del)delete S.meta[k]});
   try{localStorage.setItem(KEY,JSON.stringify({s:S,rev:[...rev]}))}catch(e){say('Storage is full. Export a backup.')}
 },300)}
 const say=t=>$('#hint').textContent=t;
@@ -103,7 +110,7 @@ const idb=async(m,k,v)=>{const d=await DB;if(!d)return;return new Promise(r=>{tr
 
 /* map */
 const map=L.map('map',{zoomControl:false,zoomAnimation:false,minZoom:6,maxZoom:19,attributionControl:true})
-  .setView(S.view?[S.view.lat,S.view.lon]:[48.192,-114.3168],S.view?S.view.z:11);
+  .setView(S.view?[S.view.lat,S.view.lon]:[S.home.lat,S.home.lon],S.view?S.view.z:13);
 map.attributionControl.setPrefix(false);
 map.createPane('fog').style.zIndex=350;
 map.createPane('land').style.zIndex=360;
@@ -120,7 +127,6 @@ const BASES={
 let baseLayer=null;
 function setBase(k){if(!BASES[k])k='streets';S.base=k;if(baseLayer)map.removeLayer(baseLayer);baseLayer=L.tileLayer(BASES[k].url,BASES[k].o).addTo(map);baseLayer.bringToBack()}
 setBase(S.base);
-document.body.classList.toggle('gta',!!S.gta);
 
 /* fog */
 const fogCanvas=L.DomUtil.create('canvas','',map.getPane('fog'));
@@ -276,12 +282,20 @@ function ensure(){
 }
 
 /* records: your own places live in S.pois, edits to downloaded places live in S.meta */
-function eff(o){if(o.cu)return o;const m=S.meta[o.id]||{};return{...o,name:m.nm||o.name,v:m.v,r:m.r,n:m.n,del:m.del}}
+function eff(o){if(o.cu)return o;const m=S.meta[o.id]||{};return{...o,name:m.nm||o.name,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del}}
+function rawOf(id){for(const k in IDX){const o=IDX[k].get(id);if(o)return o}}
 function find(id){
   const c=S.pois.find(p=>p.id===id);if(c)return c;
-  for(const k in IDX){const o=IDX[k].get(id);if(o)return eff(o)}
+  const o=rawOf(id);if(o)return eff(o);
+  const m=S.meta[id];
+  if(m&&m.lat!=null&&LAYERS[m.ly])return{id,layer:m.ly,name:m.nm||m.n0,lat:m.lat,lon:m.lon,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del};
 }
-function rec(id){const c=S.pois.find(p=>p.id===id);return c||(S.meta[id]=S.meta[id]||{})}
+function rec(id){
+  const c=S.pois.find(p=>p.id===id);if(c)return c;
+  const m=S.meta[id]=S.meta[id]||{};
+  if(m.lat==null){const o=rawOf(id);if(o){m.ly=o.layer;m.lat=o.lat;m.lon=o.lon;m.n0=o.name}}
+  return m;
+}
 
 /* drawing places */
 const pinLayer=L.layerGroup().addTo(map),lineLayer=L.layerGroup().addTo(map),counts={};
@@ -312,7 +326,7 @@ function refresh(){
       n++;
       const lbl=z>=14?`<span class="nm">${esc(o.name)}</span>`:'';
       const m=L.marker([o.lat,o.lon],{icon:L.divIcon({className:'',iconSize:[30,30],iconAnchor:[15,15],
-        html:`<div class="pin${o.v?' v':''}" style="--c:${d.c}">${d.e}${o.v?'<i class="ck">✓</i>':''}${o.r?`<i class="rt">${o.r}</i>`:''}${lbl}</div>`}),title:o.name});
+        html:`<div class="pin${o.v?' v':''}" style="--c:${d.c}">${d.e}${o.v?'<i class="ck">✓</i>':''}${o.w&&!o.v?'<i class="wt">★</i>':''}${o.r?`<i class="rt">${o.r}</i>`:''}${lbl}</div>`}),title:o.name});
       m.on('click',e=>{L.DomEvent.stopPropagation(e);showPoi(o.id)});
       m.addTo(pinLayer);
     }
@@ -336,6 +350,7 @@ function updStatus(){
 
 /* map taps */
 map.on('click',e=>{
+  if(settingHome){setHome(e.latlng.lat,e.latlng.lng);return}
   if(mode==='poi')formPoi(e.latlng.lat.toFixed(6),e.latlng.lng.toFixed(6));
   else if(mode==='reveal'){reveal(e.latlng.lat,e.latlng.lng,brush);save();drawFog()}
   else if(mode==='pan')sheet('');
@@ -353,12 +368,12 @@ function formPoi(lat,lon){
   pLayer='mine';
   sheet(`<b>New place</b><input id="pn" placeholder="Name"><small>Layer</small><div class="ch">${layerChips('mine','pl')}</div><div class="row"><button class="b" data-a="savepoi" data-lat="${lat}" data-lon="${lon}">Save place</button><button class="g" data-a="close">Cancel</button></div>`);
 }
-function showPoi(id){
+function showPoi(id,fl){
   const o=find(id);if(!o)return;
-  curId=id;const d=LAYERS[o.layer];
+  curId=id;fromLog=!!fl;const d=LAYERS[o.layer];
   sheet(`<div class="row" style="margin-top:0"><span style="font-size:24px">${d.e}</span><input id="pnm" value="${esc(o.name)}" style="flex:1;margin:0"></div>
   <small>${d.n}${o.cu?' · added by you':' · from OpenStreetMap'}</small>
-  <div class="row"><button class="g${o.v?' on':''}" id="vbtn" data-a="vis">✓ Visited</button></div>
+  <div class="row"><button class="g${o.v?' on':''}" id="vbtn" data-a="vis">✓ Visited</button><button class="g${o.w?' on':''}" id="wbtn" data-a="want">★ Want to visit</button></div>
   <p>Rating <small style="display:inline">(optional, tap again to clear)</small></p>
   <div class="ch" id="rts">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button class="c${o.r===n?' on':''}" data-a="rate" data-n="${n}">${n}</button>`).join('')}</div>
   <textarea id="pnt" rows="3" placeholder="Notes">${esc(o.n||'')}</textarea>
@@ -369,19 +384,59 @@ function placesSheet(){
   <div class="lg">${Object.keys(LAYERS).map(k=>{const d=LAYERS[k];return `<button class="lb${ON[k]?' on':''}" data-a="lyr" data-k="${k}" style="--c:${d.c}"><span>${d.e}</span><b>${d.n}</b><small id="ls-${k}"></small></button>`}).join('')}</div>`);
   updStatus();
 }
+function syncBtns(r){$('#vbtn').classList.toggle('on',!!r.v);$('#wbtn').classList.toggle('on',!!r.w)}
+const SORTS={rating:'Top rated',low:'Lowest rated',recent:'Recent',near:'Nearest',name:'A–Z',type:'Type'};
+function distMi(o){const a=gps||S.home;return Math.hypot((o.lat-a.lat)*110.54,(o.lon-a.lon)*111.32*Math.cos(a.lat*Math.PI/180))*.6214}
+function logItems(){
+  const out=S.pois.slice();
+  Object.keys(S.meta).forEach(id=>{if(S.meta[id].del)return;const o=find(id);if(o)out.push(o)});
+  return out;
+}
+function logSheet(){
+  const nm=o=>(o.name||'').toLowerCase(),rk=o=>o.r||0;
+  const cmp={
+    rating:(a,b)=>rk(b)-rk(a)||nm(a).localeCompare(nm(b)),
+    low:(a,b)=>(rk(a)||99)-(rk(b)||99)||nm(a).localeCompare(nm(b)),
+    recent:(a,b)=>(b.vd||0)-(a.vd||0),
+    near:(a,b)=>distMi(a)-distMi(b),
+    name:(a,b)=>nm(a).localeCompare(nm(b)),
+    type:(a,b)=>a.layer.localeCompare(b.layer)||nm(a).localeCompare(nm(b))
+  }[logSort];
+  const list=logItems().filter(o=>logTab==='v'?o.v:(o.w&&!o.v)).filter(o=>!logFilter||o.layer===logFilter).sort(cmp);
+  const rated=list.filter(o=>o.r),avg=rated.length?(rated.reduce((t,o)=>t+o.r,0)/rated.length).toFixed(1):null;
+  const rows=list.map(o=>{
+    const d=LAYERS[o.layer],bits=[d.n];
+    if(logTab==='v'&&o.vd)bits.push(new Date(o.vd).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}));
+    if(logTab==='w'||logSort==='near')bits.push(distMi(o).toFixed(1)+' mi');
+    return `<button class="li" data-a="open" data-id="${esc(o.id)}"><span>${d.e}</span><div><b>${esc(o.name)}</b><small>${esc(bits.join(' · '))}</small></div>${o.r?`<em>${o.r}</em>`:'<i></i>'}</button>`;
+  }).join('');
+  sheet(`<div class="row" style="margin-top:0"><button class="c${logTab==='v'?' on':''}" data-a="ltab" data-t="v">✓ Visited</button><button class="c${logTab==='w'?' on':''}" data-a="ltab" data-t="w">★ Want to visit</button></div>
+  <small>${list.length} ${list.length===1?'place':'places'}${avg?' · average rating '+avg:''}</small>
+  <div class="ch"><button class="c${!logFilter?' on':''}" data-a="lfilt" data-k="">All</button>${layerChips(logFilter,'lfilt')}</div>
+  <div class="ch">${Object.keys(SORTS).map(k=>`<button class="c${logSort===k?' on':''}" data-a="lsort" data-k="${k}" style="font-size:13px">${SORTS[k]}</button>`).join('')}</div>
+  ${rows||`<small>${logTab==='v'?'Nothing visited yet. Open a place and tap Visited.':'Nothing saved yet. Open a place and tap Want to visit.'}</small>`}`);
+}
+function drawHome(){
+  if(homeMarker){map.removeLayer(homeMarker);homeMarker=null}
+  if(!S.home)return;
+  homeMarker=L.marker([S.home.lat,S.home.lon],{icon:L.divIcon({className:'',html:'<div class="home">🏠</div>',iconSize:[34,34],iconAnchor:[17,17]}),title:'Home',zIndexOffset:500}).addTo(map);
+  homeMarker.on('click',e=>{L.DomEvent.stopPropagation(e);L.popup().setLatLng([S.home.lat,S.home.lon]).setContent('<b>Home</b><br>'+esc(S.home.addr||'')).openOn(map)});
+}
+function setHome(lat,lon){S.home={lat,lon,addr:'Moved by you'};settingHome=false;save();drawHome();say('Home moved')}
 function revealSheet(){sheet(`<b>Brush size</b><div class="ch">${[150,400,1000].map(m=>`<button class="c${m===brush?' on':''}" data-a="br" data-m="${m}">${m<1000?m+' m':'1 km'}</button>`).join('')}</div>`)}
 function menu(){
   const hidden=Object.keys(S.meta).filter(k=>S.meta[k].del).length;
   sheet(`<b>Map style</b><div class="ch">${Object.keys(BASES).map(k=>`<button class="c${S.base===k?' on':''}" data-a="base" data-k="${k}">${BASES[k].name}</button>`).join('')}</div>
-  <div class="ch"><button class="c${S.gta?' on':''}" data-a="gta">GTA tint</button><button class="c${S.lands?' on':''}" data-a="lands">Public lands</button></div>
+  <div class="ch"><button class="c${S.lands?' on':''}" data-a="lands">Public lands</button></div>
   <small>Public lands show from zoom 8 and closer, from USGS PAD-US data.</small>
-  <p><b>Places</b></p><div class="ch"><button class="c${S.hideFog?' on':''}" data-a="hidefog">Hide places in fog</button><button class="c${S.auto?' on':''}" data-a="auto">Auto-visit within 60 m</button></div>
+  <p><b>Home</b></p><div class="row"><button class="g" data-a="gohome">Go home</button><button class="g" data-a="sethome">Move home</button></div>
+  <p><b>Places</b></p><div class="ch"><button class="c${S.hideFog?' on':''}" data-a="hidefog">Hide places in fog</button></div>
   ${hidden?`<div class="row"><button class="g" data-a="restore">Restore ${hidden} deleted</button></div>`:''}
   <p><b>Backup</b></p><div class="row"><button class="g" data-a="export">Export</button><button class="g" data-a="import">Import</button><button class="g" data-a="rf">Reset fog</button></div>
   <textarea id="bk" rows="3" placeholder="Backup text appears here. Paste a backup here to import."></textarea>`);
 }
 function setMode(m){
-  mode=m;
+  mode=m;settingHome=false;
   document.querySelectorAll('#bar [data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
   say(HINTS[m]);
   if(m==='reveal'){map.dragging.disable();cont.style.touchAction='none';revealSheet()}
@@ -390,7 +445,16 @@ function setMode(m){
 
 /* actions */
 const act={
-  mode:d=>setMode(d.m),close:()=>{curId=null;sheet('')},menu,places:placesSheet,
+  mode:d=>setMode(d.m),
+  close:()=>{const f=fromLog;curId=null;if(f){fromLog=false;logSheet()}else sheet('')},
+  menu,places:placesSheet,
+  log:()=>{setMode('pan');logSheet()},
+  ltab:d=>{logTab=d.t;logSheet()},
+  lsort:d=>{logSort=d.k;logSheet()},
+  lfilt:d=>{logFilter=d.k||null;logSheet()},
+  open:d=>{const o=find(d.id);if(!o)return;ON[o.layer]=true;map.setView([o.lat,o.lon],Math.max(map.getZoom(),15));ensure();refresh();showPoi(d.id,true)},
+  gohome:()=>{sheet('');map.setView([S.home.lat,S.home.lon],15)},
+  sethome:()=>{sheet('');settingHome=true;say('Tap the map to place home')},
   br:d=>{brush=+d.m;revealSheet()},
   pl:d=>{pLayer=d.k;document.querySelectorAll('#sheet .c').forEach(b=>b.classList.toggle('on',b.dataset.k===d.k))},
   savepoi:d=>{
@@ -398,7 +462,8 @@ const act={
     ON[pLayer]=true;save();sheet('');refresh();ensure();
   },
   lyr:d=>{ON[d.k]=!ON[d.k];ensure();refresh();placesSheet()},
-  vis:()=>{const r=rec(curId);r.v=r.v?0:1;$('#vbtn').classList.toggle('on',!!r.v);save();refreshSoon()},
+  vis:()=>{const r=rec(curId);r.v=r.v?0:1;if(r.v){r.vd=Date.now();r.w=0}else r.vd=0;syncBtns(r);save();refreshSoon()},
+  want:()=>{const r=rec(curId);r.w=r.w?0:1;if(r.w){r.v=0;r.vd=0}syncBtns(r);save();refreshSoon()},
   rate:d=>{const r=rec(curId),n=+d.n;r.r=r.r===n?0:n;document.querySelectorAll('#rts .c').forEach(b=>b.classList.toggle('on',+b.dataset.n===r.r));save();refreshSoon()},
   del:(d,b)=>{
     if(!b.dataset.s){b.dataset.s=1;b.textContent='Tap again to delete';return}
@@ -407,9 +472,7 @@ const act={
   },
   restore:()=>{Object.keys(S.meta).forEach(k=>{delete S.meta[k].del});save();refresh();menu()},
   hidefog:()=>{S.hideFog=!S.hideFog;trailPane();save();refresh();menu()},
-  auto:()=>{S.auto=!S.auto;save();menu()},
   base:d=>{setBase(d.k);save();menu()},
-  gta:()=>{S.gta=!S.gta;document.body.classList.toggle('gta',S.gta);save();menu()},
   lands:()=>{S.lands=!S.lands;save();loadLand();menu()},
   export:()=>{const t=JSON.stringify({s:S,rev:[...rev]});$('#bk').value=t;$('#bk').select();try{navigator.clipboard.writeText(t);say('Backup copied')}catch(e){say('Select all and copy the text')}},
   import:()=>{
@@ -417,7 +480,7 @@ const act={
       const j=JSON.parse($('#bk').value);
       S={...S,...j.s};rev=new Set(j.rev||[]);
       S.pois=(S.pois||[]).map(p=>({...p,cu:1,layer:p.layer||MIG[p.cat]||'mine'}));S.meta=S.meta||{};
-      save();setBase(S.base);document.body.classList.toggle('gta',!!S.gta);trailPane();drawFog();loadLand();refresh();say('Backup imported');
+      save();setBase(S.base);trailPane();drawFog();loadLand();refresh();say('Backup imported');
     }catch(e){say('That isn’t a valid backup')}
   },
   rf:(d,b)=>{if(b.dataset.s){rev.clear();save();drawFog();menu()}else{b.dataset.s=1;b.textContent='Tap again to erase'}},
@@ -431,16 +494,6 @@ const act={
       else gpsMarker.setLatLng([gps.lat,gps.lon]);
       if(first){map.setView([gps.lat,gps.lon],Math.max(map.getZoom(),14));first=0}
       reveal(gps.lat,gps.lon,150);
-      if(S.auto){
-        Object.keys(LAYERS).forEach(k=>{
-          if(!ON[k])return;
-          [...IDX[k].values(),...S.pois.filter(q=>q.layer===k)].forEach(raw=>{
-            if(!raw.lat||Math.abs(raw.lat-gps.lat)>.001||Math.abs(raw.lon-gps.lon)>.002)return;
-            const o=eff(raw);
-            if(!o.v&&!o.del&&Math.hypot((o.lon-gps.lon)*111320*Math.cos(gps.lat*Math.PI/180),(o.lat-gps.lat)*110540)<60)rec(o.id).v=1;
-          });
-        });
-      }
       save();refreshSoon();drawFog();
     },()=>{say('Location is blocked. Allow it in Settings.');watch=null;$('#loc').classList.remove('on')},{enableHighAccuracy:true});
   }
@@ -453,6 +506,6 @@ document.addEventListener('input',e=>{
 });
 
 /* start: every place layer is off, so nothing is drawn or downloaded until you turn one on */
-drawFog();loadLand();refresh();say(HINTS.pan);
+drawFog();loadLand();drawHome();refresh();say(HINTS.pan);
 </script>
 </body></html>
