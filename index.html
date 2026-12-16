@@ -72,15 +72,21 @@ const LAND='https://services.arcgis.com/v01gqwM5QqNysAAi/ArcGIS/rest/services/Ma
 const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 const HINTS={pan:'Drag to pan, pinch to zoom',reveal:'Drag to clear the fog',poi:'Tap the map to add a place'};
 
+/* Chains: OpenStreetMap tags most chains with a brand, so those are skipped in the query. The name list catches chains nobody tagged. */
+/* Downloads stay inside Flathead County (a slightly generous box around it) and very short trails are hidden. */
+const COUNTY={s:47.60,w:-115.05,n:49.0,e:-113.15},MIN_TRAIL=300;
+const inCounty=(lat,lon)=>lat>=COUNTY.s&&lat<=COUNTY.n&&lon>=COUNTY.w&&lon<=COUNTY.e;
+const NC='["brand"!~"."]["brand:wikidata"!~"."]';
+const CHAIN=/\b(starbucks|dutch bros|mcdonald|burger king|wendy'?s|subway|taco bell|taco john|pizza hut|domino'?s|papa john|little caesar|kfc|arby'?s|dairy queen|sonic drive|jack in the box|carl'?s jr|panda express|chipotle|jimmy john|jersey mike|five guys|culver'?s|chick-fil-a|applebee|denny'?s|ihop|village inn|perkins|olive garden|red lobster|outback|buffalo wild wings|hooters|texas roadhouse|golden corral|dunkin|tim hortons|caribou coffee|peet'?s|krispy kreme|baskin|a&w|hardee|panera|qdoba|firehouse subs|jamba|cold stone|wingstop|popeyes|zaxby|red robin|chili'?s|cracker barrel|bob evans|waffle house)/i;
 /* POI layers. pt = points from OpenStreetMap, trail = lines grouped by name. min = lowest zoom it loads at, tz = download tile zoom. */
 const LAYERS={
-  coffee:{n:'Coffee shops',e:'☕',c:'#c98a4b',min:10,tz:10,fb:'Coffee shop',q:b=>`nwr["amenity"="cafe"]${b};nwr["shop"="coffee"]${b};`},
-  food:{n:'Restaurants',e:'🍔',c:'#e5533d',min:10,tz:10,fb:'Restaurant',q:b=>`nwr["amenity"~"^(restaurant|fast_food)$"]${b};`},
-  bar:{n:'Bars',e:'🍺',c:'#b05ce0',min:10,tz:10,fb:'Bar',q:b=>`nwr["amenity"~"^(bar|pub|biergarten)$"]${b};nwr["craft"="brewery"]${b};`},
+  coffee:{nc:1,n:'Coffee shops',e:'☕',c:'#c98a4b',min:10,tz:10,fb:'Coffee shop',q:b=>`nwr["amenity"="cafe"]${NC}${b};nwr["shop"="coffee"]${NC}${b};`},
+  food:{nc:1,n:'Restaurants',e:'🍔',c:'#e5533d',min:10,tz:10,fb:'Restaurant',q:b=>`nwr["amenity"="restaurant"]${NC}${b};`},
+  bar:{nc:1,n:'Bars',e:'🍺',c:'#b05ce0',min:10,tz:10,fb:'Bar',q:b=>`nwr["amenity"~"^(bar|pub|biergarten)$"]${NC}${b};nwr["craft"="brewery"]${NC}${b};`},
   camp:{n:'Campsites',e:'🏕️',c:'#6fbf4a',min:10,tz:10,fb:'Campsite',q:b=>`nwr["tourism"~"^(camp_site|caravan_site)$"]${b};`},
   water:{n:'Water access',e:'🎣',c:'#3fa7e0',min:10,tz:10,fb:'Water access',q:b=>`nwr["leisure"~"^(slipway|fishing|swimming_area)$"]${b};nwr["waterway"="access_point"]${b};nwr["canoe"="put_in"]${b};nwr["natural"="beach"]${b};`},
-  mtb:{n:'MTB trails',e:'🚵',c:'#f0812a',min:12,tz:12,trail:1,q:b=>`way["highway"~"^(path|track|cycleway)$"]["name"]["mtb:scale"]${b};way["highway"="path"]["name"]["bicycle"="designated"]${b};`},
-  hike:{n:'Hiking trails',e:'🥾',c:'#1fb5a8',min:12,tz:12,trail:1,q:b=>`way["highway"~"^(path|footway)$"]["name"]["footway"!~"^(sidewalk|crossing)$"]["bicycle"!="designated"][!"mtb:scale"]${b};`},
+  mtb:{n:'MTB trails',e:'🚵',c:'#f0812a',min:13,tz:12,trail:1,q:b=>`way["highway"~"^(path|track|cycleway)$"]["name"]["mtb:scale"]${b};way["highway"="path"]["name"]["bicycle"="designated"]${b};`},
+  hike:{n:'Hiking trails',e:'🥾',c:'#1fb5a8',min:13,tz:12,trail:1,q:b=>`way["highway"~"^(path|footway)$"]["name"]["footway"!~"^(sidewalk|crossing)$"]["bicycle"!="designated"][!"mtb:scale"]${b};`},
   mine:{n:'My places',e:'⭐',c:'#f2d13a',min:0,tz:0,local:1}
 };
 const MIG={food:'food',camp:'camp',trail:'hike',water:'water'};
@@ -185,7 +191,7 @@ async function loadLand(){
     landLayer=L.geoJSON(j,{pane:'land',renderer:landSvg,
       style:{color:'#8dffa8',weight:1.2,fillColor:'#2fc85a',fillOpacity:.45},
       onEachFeature:(f,l)=>l.on('click',e=>{
-        if(mode!=='pan')return;
+        if(mode!=='pan'||hitAt(e.containerPoint))return;
         const p=f.properties||{},n=p.Unit_Nm||p.unit_nm||p.Mang_Name||p.mang_name||'Public land';
         L.popup().setLatLng(e.latlng).setContent('<b>'+esc(n)+'</b><br>Public land').openOn(map);
       })}).addTo(map);
@@ -207,6 +213,14 @@ function buildQ(k,t){
   return d.trail?`[out:json][timeout:30];(${d.q(bboxStr(t))});out geom tags;`:`[out:json][timeout:25];(${d.q(bboxStr(t))});out center tags 500;`;
 }
 const r5=v=>+(+v).toFixed(5);
+const dm=(a,b)=>Math.hypot((b[0]-a[0])*110540,(b[1]-a[1])*111320*Math.cos(a[0]*Math.PI/180));
+function thin(pts){
+  if(pts.length<3)return pts;
+  const out=[pts[0]];let last=pts[0];
+  for(let i=1;i<pts.length-1;i++){if(dm(last,pts[i])>8){out.push(pts[i]);last=pts[i]}}
+  out.push(pts[pts.length-1]);return out;
+}
+const segLen=pts=>{let t=0;for(let i=1;i<pts.length;i++)t+=dm(pts[i-1],pts[i]);return t};
 function norm(k,j){
   const d=LAYERS[k];
   if(d.trail){
@@ -214,7 +228,7 @@ function norm(k,j){
     j.elements.forEach(el=>{
       if(!el.geometry||!el.tags||!el.tags.name)return;
       if(!g.has(el.tags.name))g.set(el.tags.name,[]);
-      g.get(el.tags.name).push({id:el.id,pts:el.geometry.map(p=>[r5(p.lat),r5(p.lon)])});
+      g.get(el.tags.name).push({id:el.id,pts:thin(el.geometry.map(p=>[r5(p.lat),r5(p.lon)]))});
     });
     return [...g.entries()].map(([name,ways])=>({name,ways}));
   }
@@ -222,7 +236,9 @@ function norm(k,j){
   j.elements.forEach(el=>{
     const lat=el.lat!=null?el.lat:el.center&&el.center.lat,lon=el.lon!=null?el.lon:el.center&&el.center.lon;
     if(lat==null||lon==null)return;
-    out.push({id:'osm:'+el.type[0]+el.id,name:(el.tags&&el.tags.name)||d.fb,lat:r5(lat),lon:r5(lon)});
+    const nmv=(el.tags&&el.tags.name)||d.fb;
+    if(d.nc&&CHAIN.test(nmv))return;
+    out.push({id:'osm:'+el.type[0]+el.id,name:nmv,lat:r5(lat),lon:r5(lon)});
   });
   return out;
 }
@@ -231,15 +247,15 @@ function addRecs(k,recs){
   recs.forEach(r=>{
     if(r.ways){
       const id='tr:'+k+':'+r.name;let it=M.get(id);
-      if(!it){it={id,layer:k,name:r.name,segs:new Map(),lat:0,lon:0};M.set(id,it)}
+      if(!it){it={id,layer:k,name:r.name,segs:new Map(),lat:0,lon:0,len:0};M.set(id,it)}
       r.ways.forEach(w=>{
         if(it.segs.has(w.id)||!w.pts.length)return;
         let s=90,wst=180,n=-90,e=-180;
         w.pts.forEach(p=>{if(p[0]<s)s=p[0];if(p[0]>n)n=p[0];if(p[1]<wst)wst=p[1];if(p[1]>e)e=p[1]});
-        it.segs.set(w.id,{pts:w.pts,bb:[s,wst,n,e]});
+        it.segs.set(w.id,{pts:w.pts,bb:[s,wst,n,e]});it.len=(it.len||0)+segLen(w.pts);
       });
       if(!it.lat&&it.segs.size){const f=it.segs.values().next().value,m=f.pts[Math.floor(f.pts.length/2)];it.lat=m[0];it.lon=m[1]}
-    }else if(!M.has(r.id))M.set(r.id,{id:r.id,layer:k,name:r.name,lat:r.lat,lon:r.lon});
+    }else if(inCounty(r.lat,r.lon)&&!M.has(r.id))M.set(r.id,{id:r.id,layer:k,name:r.name,lat:r.lat,lon:r.lon});
   });
 }
 const done=new Set(),inflight=new Set(),failedAt={},queue=[];let active=0,retryT=null;
@@ -272,7 +288,9 @@ function ensure(){
     const a=tileOf(b.getNorth(),b.getWest(),d.tz),c=tileOf(b.getSouth(),b.getEast(),d.tz);
     if((c.x-a.x+1)*(c.y-a.y+1)>30)return;
     for(let x=a.x;x<=c.x;x++)for(let y=a.y;y<=c.y;y++){
-      const key='v1:'+k+':'+d.tz+':'+x+':'+y;
+      const tb=tileBox(x,y,d.tz);
+      if(tb.s>COUNTY.n||tb.n<COUNTY.s||tb.w>COUNTY.e||tb.e<COUNTY.w)continue;
+      const key='v3:'+k+':'+d.tz+':'+x+':'+y;
       if(done.has(key)||inflight.has(key))continue;
       if(failedAt[key]&&Date.now()-failedAt[key]<20000)continue;
       inflight.add(key);queue.push({key,layer:k,tx:x,ty:y,tz:d.tz});
@@ -298,11 +316,16 @@ function rec(id){
 }
 
 /* drawing places */
-const pinLayer=L.layerGroup().addTo(map),lineLayer=L.layerGroup().addTo(map),counts={};
+const lineLayer=L.layerGroup().addTo(map),counts={};
+map.createPane('pins').style.zIndex=450;
+const pinCanvas=L.DomUtil.create('canvas','',map.getPane('pins'));
+pinCanvas.style.pointerEvents='none';
+const px=pinCanvas.getContext('2d');
+let vis=[],hits=[];
 let rt;const refreshSoon=()=>{clearTimeout(rt);rt=setTimeout(refresh,120)};
 function refresh(){
-  pinLayer.clearLayers();lineLayer.clearLayers();
-  const z=map.getZoom(),b=map.getBounds().pad(.15),lb=map.getBounds().pad(.5);let segs=0;
+  lineLayer.clearLayers();vis=[];
+  const z=map.getZoom(),b=map.getBounds().pad(.5),lb=map.getBounds().pad(.5);let segs=0;
   Object.keys(LAYERS).forEach(k=>{
     counts[k]=0;
     const d=LAYERS[k];
@@ -311,29 +334,75 @@ function refresh(){
     const list=[...IDX[k].values(),...S.pois.filter(p=>p.layer===k)];
     for(const raw of list){
       const o=eff(raw);if(o.del)continue;
-      if(d.trail&&z>=12&&raw.segs){
-        for(const sg of raw.segs.values()){
-          if(segs>=700)break;
-          if(sg.bb[0]>lb.getNorth()||sg.bb[2]<lb.getSouth()||sg.bb[1]>lb.getEast()||sg.bb[3]<lb.getWest())continue;
-          segs++;
-          L.polyline(sg.pts,{pane:'trails',renderer:trailR,color:d.c,weight:o.v?4.5:3,opacity:.95,dashArray:o.v?null:'7 6'})
-            .on('click',e=>{if(mode!=='pan')return;L.DomEvent.stopPropagation(e);showPoi(o.id)}).addTo(lineLayer);
+      if(d.trail){
+        if(raw.len!=null&&raw.len<MIN_TRAIL&&!(o.v||o.w||o.r))continue;
+        if(raw.segs){
+          for(const sg of raw.segs.values()){
+            if(segs>=500)break;
+            if(sg.bb[0]>lb.getNorth()||sg.bb[2]<lb.getSouth()||sg.bb[1]>lb.getEast()||sg.bb[3]<lb.getWest())continue;
+            segs++;
+            L.polyline(sg.pts,{pane:'trails',renderer:trailR,color:d.c,weight:o.v?4.5:3,opacity:.95,dashArray:o.v?null:'7 6'})
+              .on('click',e=>{if(mode!=='pan'||hitAt(e.containerPoint))return;L.DomEvent.stopPropagation(e);showPoi(o.id)}).addTo(lineLayer);
+          }
         }
       }
       if(!o.lat||!b.contains([o.lat,o.lon]))continue;
       if(S.hideFog&&!rev.has(cellKey(o.lat,o.lon)))continue;
-      if(n>=400)continue;
+      if(n>=1500)continue;
       n++;
-      const lbl=z>=14?`<span class="nm">${esc(o.name)}</span>`:'';
-      const m=L.marker([o.lat,o.lon],{icon:L.divIcon({className:'',iconSize:[30,30],iconAnchor:[15,15],
-        html:`<div class="pin${o.v?' v':''}" style="--c:${d.c}">${d.e}${o.v?'<i class="ck">✓</i>':''}${o.w&&!o.v?'<i class="wt">★</i>':''}${o.r?`<i class="rt">${o.r}</i>`:''}${lbl}</div>`}),title:o.name});
-      m.on('click',e=>{L.DomEvent.stopPropagation(e);showPoi(o.id)});
-      m.addTo(pinLayer);
+      vis.push({id:o.id,k,lat:o.lat,lon:o.lon,name:o.name,v:o.v,w:o.w,r:o.r});
     }
     counts[k]=n;
   });
-  stats();updStatus();
+  paintPins();stats();updStatus();
 }
+const pill=(x,y,w,h)=>{px.beginPath();px.moveTo(x-w/2+h/2,y-h/2);px.lineTo(x+w/2-h/2,y-h/2);px.arc(x+w/2-h/2,y,h/2,-1.5708,1.5708);px.lineTo(x-w/2+h/2,y+h/2);px.arc(x-w/2+h/2,y,h/2,1.5708,4.7124);px.closePath()};
+function badge(x,y,col,ch){px.beginPath();px.arc(x,y,7.5,0,6.2832);px.fillStyle=col;px.fill();px.lineWidth=1.2;px.strokeStyle='#fff';px.stroke();px.font='700 9px sans-serif';px.fillStyle='#fff';px.fillText(ch,x,y+.5)}
+function drawIcon(p){
+  const o=p.o,d=LAYERS[o.k],x=p.x,y=p.y;
+  px.beginPath();px.arc(x,y,13,0,6.2832);px.fillStyle=o.v?d.c:'#141a17';px.fill();px.lineWidth=3;px.strokeStyle=d.c;px.stroke();
+  px.font='14px sans-serif';px.fillStyle='#fff';px.fillText(d.e,x,y+1);
+  if(o.v)badge(x+10,y-10,'#2fc85a','✓');else if(o.w)badge(x-10,y-10,'#2f7bff','★');
+  if(o.r){const t=String(o.r),w=t.length>1?22:17;pill(x+10,y+11,w,15);px.fillStyle='#fff';px.fill();px.lineWidth=1.5;px.strokeStyle=d.c;px.stroke();px.font='700 10px sans-serif';px.fillStyle='#111';px.fillText(t,x+10,y+11.5)}
+  if(map.getZoom()>=14){px.font='600 11px Oswald,sans-serif';px.lineWidth=3;px.strokeStyle='#000';px.strokeText(o.name,x,y+25);px.fillStyle='#fff';px.fillText(o.name,x,y+25)}
+}
+function drawCluster(g){
+  let cx=0,cy=0;g.forEach(p=>{cx+=p.x;cy+=p.y});cx/=g.length;cy/=g.length;
+  const ks=new Set(g.map(p=>p.o.k)),col=ks.size===1?LAYERS[[...ks][0]].c:'#e8a317',r=14+Math.min(10,Math.log2(g.length)*3);
+  px.beginPath();px.arc(cx,cy,r+4,0,6.2832);px.fillStyle=col+'55';px.fill();
+  px.beginPath();px.arc(cx,cy,r,0,6.2832);px.fillStyle=col;px.fill();px.lineWidth=2;px.strokeStyle='#fff';px.stroke();
+  px.font='700 13px Oswald,sans-serif';px.lineWidth=3;px.strokeStyle='#000';px.strokeText(String(g.length),cx,cy+1);px.fillStyle='#fff';px.fillText(String(g.length),cx,cy+1);
+  hits.push({x:cx,y:cy,r:r+4,items:g.map(p=>p.o)});
+}
+function paintPins(){
+  const s=map.getSize(),d=window.devicePixelRatio||1,z=map.getZoom();
+  if(pinCanvas.width!==Math.round(s.x*d)||pinCanvas.height!==Math.round(s.y*d)){pinCanvas.width=Math.round(s.x*d);pinCanvas.height=Math.round(s.y*d);pinCanvas.style.width=s.x+'px';pinCanvas.style.height=s.y+'px'}
+  L.DomUtil.setPosition(pinCanvas,map.containerPointToLayerPoint([0,0]));
+  px.setTransform(d,0,0,d,0,0);px.clearRect(0,0,s.x,s.y);
+  px.textAlign='center';px.textBaseline='middle';px.lineJoin='round';
+  hits=[];
+  const pts=[];
+  for(const o of vis){
+    const p=map.latLngToContainerPoint([o.lat,o.lon]);
+    if(p.x<-40||p.y<-40||p.x>s.x+40||p.y>s.y+40)continue;
+    pts.push({o,x:p.x,y:p.y});
+  }
+  let groups;
+  if(z>=15||pts.length<2)groups=pts.map(p=>[p]);
+  else{
+    const C=52,g=new Map();
+    pts.forEach(p=>{const key=Math.floor(p.x/C)+':'+Math.floor(p.y/C);let a=g.get(key);if(!a){a=[];g.set(key,a)}a.push(p)});
+    groups=[...g.values()];
+  }
+  groups.sort((a,b)=>a[0].y-b[0].y);
+  groups.forEach(g=>{
+    if(g.length===1){drawIcon(g[0]);hits.push({x:g[0].x,y:g[0].y,r:15,id:g[0].o.id})}
+    else drawCluster(g);
+  });
+}
+let pt=0;const paintSoon=()=>{if(!pt)pt=requestAnimationFrame(()=>{pt=0;paintPins()})};
+map.on('move zoom resize viewreset',paintSoon);
+function hitAt(p){let best=null,bd=1e9;for(const h of hits){const d=Math.hypot(h.x-p.x,h.y-p.y);if(d<=h.r+8&&d<bd){best=h;bd=d}}return best}
 map.on('moveend',()=>{
   S.view={lat:map.getCenter().lat,lon:map.getCenter().lng,z:map.getZoom()};save();
   clearTimeout(landTimer);landTimer=setTimeout(loadLand,350);
@@ -344,13 +413,14 @@ function updStatus(){
   Object.keys(LAYERS).forEach(k=>{
     const el=$('#ls-'+k);if(!el)return;
     const d=LAYERS[k];
-    el.textContent=!ON[k]?'Off':z<d.min?'Zoom in to load':[...inflight].some(x=>x.split(':')[1]===k)?'Loading…':counts[k]+' in view';
+    el.textContent=!ON[k]?'Off':!d.local&&!inCounty(map.getCenter().lat,map.getCenter().lng)?'Outside Flathead County':z<d.min?'Zoom in to load':[...inflight].some(x=>x.split(':')[1]===k)?'Loading…':counts[k]+' nearby';
   });
 }
 
 /* map taps */
 map.on('click',e=>{
   if(settingHome){setHome(e.latlng.lat,e.latlng.lng);return}
+  if(mode!=='reveal'){const h=hitAt(e.containerPoint);if(h){if(h.id)showPoi(h.id);else map.fitBounds(L.latLngBounds(h.items.map(o=>[o.lat,o.lon])),{padding:[50,50],maxZoom:17});return}}
   if(mode==='poi')formPoi(e.latlng.lat.toFixed(6),e.latlng.lng.toFixed(6));
   else if(mode==='reveal'){reveal(e.latlng.lat,e.latlng.lng,brush);save();drawFog()}
   else if(mode==='pan')sheet('');
@@ -359,7 +429,7 @@ const cont=map.getContainer(),ptrs=new Set();let painting=false;
 const stamp=e=>{const r=cont.getBoundingClientRect(),ll=map.containerPointToLatLng([e.clientX-r.left,e.clientY-r.top]);reveal(ll.lat,ll.lng,brush);drawFog()};
 cont.addEventListener('pointerdown',e=>{ptrs.add(e.pointerId);painting=mode==='reveal'&&ptrs.size===1});
 cont.addEventListener('pointermove',e=>{if(painting&&ptrs.size===1&&e.buttons)stamp(e)});
-const endP=e=>{ptrs.delete(e.pointerId);if(painting&&!ptrs.size){painting=false;save()}};
+const endP=e=>{ptrs.delete(e.pointerId);if(painting&&!ptrs.size){painting=false;save();if(S.hideFog)refresh()}};
 cont.addEventListener('pointerup',endP);cont.addEventListener('pointercancel',endP);
 
 /* sheets */
