@@ -80,13 +80,13 @@ const NC='["brand"!~"."]["brand:wikidata"!~"."]';
 const CHAIN=/\b(starbucks|dutch bros|mcdonald|burger king|wendy'?s|subway|taco bell|taco john|pizza hut|domino'?s|papa john|little caesar|kfc|arby'?s|dairy queen|sonic drive|jack in the box|carl'?s jr|panda express|chipotle|jimmy john|jersey mike|five guys|culver'?s|chick-fil-a|applebee|denny'?s|ihop|village inn|perkins|olive garden|red lobster|outback|buffalo wild wings|hooters|texas roadhouse|golden corral|dunkin|tim hortons|caribou coffee|peet'?s|krispy kreme|baskin|a&w|hardee|panera|qdoba|firehouse subs|jamba|cold stone|wingstop|popeyes|zaxby|red robin|chili'?s|cracker barrel|bob evans|waffle house)/i;
 /* POI layers. pt = points from OpenStreetMap, trail = lines grouped by name. min = lowest zoom it loads at, tz = download tile zoom. */
 const LAYERS={
-  coffee:{nc:1,n:'Coffee shops',e:'☕',c:'#c98a4b',min:10,tz:10,fb:'Coffee shop',q:b=>`nwr["amenity"="cafe"]${NC}${b};nwr["shop"="coffee"]${NC}${b};`},
-  food:{nc:1,n:'Restaurants',e:'🍔',c:'#e5533d',min:10,tz:10,fb:'Restaurant',q:b=>`nwr["amenity"="restaurant"]${NC}${b};`},
-  bar:{nc:1,n:'Bars',e:'🍺',c:'#b05ce0',min:10,tz:10,fb:'Bar',q:b=>`nwr["amenity"~"^(bar|pub|biergarten)$"]${NC}${b};nwr["craft"="brewery"]${NC}${b};`},
-  camp:{n:'Campsites',e:'🏕️',c:'#6fbf4a',min:10,tz:10,fb:'Campsite',q:b=>`nwr["tourism"~"^(camp_site|caravan_site)$"]${b};`},
-  water:{n:'Water access',e:'🎣',c:'#3fa7e0',min:10,tz:10,fb:'Water access',q:b=>`nwr["leisure"~"^(slipway|fishing|swimming_area)$"]${b};nwr["waterway"="access_point"]${b};nwr["canoe"="put_in"]${b};nwr["natural"="beach"]${b};`},
-  mtb:{n:'MTB trails',e:'🚵',c:'#f0812a',min:13,tz:12,trail:1,q:b=>`way["highway"~"^(path|track|cycleway)$"]["name"]["mtb:scale"]${b};way["highway"="path"]["name"]["bicycle"="designated"]${b};`},
-  hike:{n:'Hiking trails',e:'🥾',c:'#1fb5a8',min:13,tz:12,trail:1,q:b=>`way["highway"~"^(path|footway)$"]["name"]["footway"!~"^(sidewalk|crossing)$"]["bicycle"!="designated"][!"mtb:scale"]${b};`},
+  coffee:{nc:1,n:'Coffee shops',e:'☕',c:'#c98a4b',min:9,tz:9,fb:'Coffee shop',q:b=>`nwr["amenity"="cafe"]${NC}${b};nwr["shop"="coffee"]${NC}${b};`},
+  food:{nc:1,n:'Restaurants',e:'🍔',c:'#e5533d',min:9,tz:9,fb:'Restaurant',q:b=>`nwr["amenity"="restaurant"]${NC}${b};`},
+  bar:{nc:1,n:'Bars',e:'🍺',c:'#b05ce0',min:9,tz:9,fb:'Bar',q:b=>`nwr["amenity"~"^(bar|pub|biergarten)$"]${NC}${b};nwr["craft"="brewery"]${NC}${b};`},
+  camp:{n:'Campsites',e:'🏕️',c:'#6fbf4a',min:9,tz:9,fb:'Campsite',q:b=>`nwr["tourism"~"^(camp_site|caravan_site)$"]${b};`},
+  water:{n:'Water access',e:'🎣',c:'#3fa7e0',min:9,tz:9,fb:'Water access',q:b=>`nwr["leisure"~"^(slipway|fishing|swimming_area)$"]${b};nwr["waterway"="access_point"]${b};nwr["canoe"="put_in"]${b};nwr["natural"="beach"]${b};`},
+  mtb:{n:'MTB trails',e:'🚵',c:'#f0812a',min:13,tz:10,trail:1,q:b=>`way["highway"~"^(path|track|cycleway)$"]["name"]["mtb:scale"]${b};way["highway"="path"]["name"]["bicycle"="designated"]${b};`},
+  hike:{n:'Hiking trails',e:'🥾',c:'#1fb5a8',min:13,tz:10,trail:1,q:b=>`way["highway"~"^(path|footway)$"]["name"]["footway"!~"^(sidewalk|crossing)$"]["bicycle"!="designated"][!"mtb:scale"]${b};`},
   mine:{n:'My places',e:'⭐',c:'#f2d13a',min:0,tz:0,local:1}
 };
 const MIG={food:'food',camp:'camp',trail:'hike',water:'water'};
@@ -94,7 +94,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const SM=L.Projection.SphericalMercator;
 
-let S={pois:[],meta:{},view:null,base:'streets',lands:true,hideFog:false,home:{lat:48.213289,lon:-114.369776,addr:'117 Cyclone Dr, Kalispell, MT'}}, rev=new Set();
+let S={pois:[],meta:{},view:null,base:'streets',lands:true,hideFog:false,dl:{},home:{lat:48.213289,lon:-114.369776,addr:'117 Cyclone Dr, Kalispell, MT'}}, rev=new Set();
 let mode='pan',brush=400,pLayer='mine',gps=null,watch=null,gpsMarker=null,curId=null,settingHome=false,homeMarker=null,fromLog=false,logTab='v',logSort='rating',logFilter=null;
 const ON={};            /* layer switches. Never saved, so every layer starts off. */
 const IDX={};Object.keys(LAYERS).forEach(k=>IDX[k]=new Map());
@@ -210,7 +210,7 @@ async function overpass(q){
 }
 function buildQ(k,t){
   const d=LAYERS[k];
-  return d.trail?`[out:json][timeout:30];(${d.q(bboxStr(t))});out geom tags;`:`[out:json][timeout:25];(${d.q(bboxStr(t))});out center tags 500;`;
+  return d.trail?`[out:json][timeout:90];(${d.q(bboxStr(t))});out geom tags;`:`[out:json][timeout:60];(${d.q(bboxStr(t))});out center tags;`;
 }
 const r5=v=>+(+v).toFixed(5);
 const dm=(a,b)=>Math.hypot((b[0]-a[0])*110540,(b[1]-a[1])*111320*Math.cos(a[0]*Math.PI/180));
@@ -280,17 +280,76 @@ async function runTask(t){
   inflight.delete(t.key);active--;
   refreshSoon();pump();updStatus();
 }
+const tileKey=(k,tz,x,y)=>'v4:'+k+':'+tz+':'+x+':'+y;
+function countyTiles(k){
+  const d=LAYERS[k],a=tileOf(COUNTY.n,COUNTY.w,d.tz),c=tileOf(COUNTY.s,COUNTY.e,d.tz),out=[];
+  for(let x=a.x;x<=c.x;x++)for(let y=a.y;y<=c.y;y++)out.push({key:tileKey(k,d.tz,x,y),tx:x,ty:y,tz:d.tz});
+  return out;
+}
+const loaded={};
+async function loadCached(k){
+  if(loaded[k])return;loaded[k]=1;
+  const ts=countyTiles(k),res=await Promise.all(ts.map(t=>idb('get',t.key)));
+  res.forEach((c,i)=>{if(c&&c.recs){addRecs(k,c.recs);done.add(ts[i].key)}});
+  ensure();refreshSoon();
+}
+/* download the whole county once so every layer loads instantly after that */
+let dlJob=null,dlMsg='',dlNote='';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function setDl(m){dlMsg=m;const el=$('#dl');if(el)el.textContent=m}
+async function fetchTile(t,force){
+  for(let a=0;a<3;a++){
+    try{
+      if(!force){const c=await idb('get',t.key);if(c&&c.recs){addRecs(t.layer,c.recs);done.add(t.key);return true}}
+      const recs=norm(t.layer,await overpass(buildQ(t.layer,tileBox(t.tx,t.ty,t.tz))));
+      await idb('put',t.key,{t:Date.now(),recs});addRecs(t.layer,recs);done.add(t.key);
+      await sleep(500);return true;
+    }catch(e){await sleep(2000*(a+1))}
+  }
+  return false;
+}
+async function downloadAll(force){
+  if(dlJob)return;
+  dlJob={stop:false};
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+  const ks=Object.keys(LAYERS).filter(k=>!LAYERS[k].local),tasks=[],failed={},total={};
+  ks.forEach(k=>{const ts=countyTiles(k);total[k]=ts.length;ts.forEach(t=>tasks.push({...t,layer:k}))});
+  const all=tasks.length;let n=0;
+  setDl('Downloading 0 of '+all+' areas…');
+  const worker=async()=>{
+    while(!dlJob.stop){
+      const t=tasks.shift();if(!t)return;
+      if(!(await fetchTile(t,force)))failed[t.layer]=(failed[t.layer]||0)+1;
+      n++;setDl('Downloading '+n+' of '+all+' areas…');
+    }
+  };
+  await Promise.all([worker(),worker()]);
+  const stopped=dlJob.stop,bad=Object.values(failed).reduce((a,b)=>a+b,0);
+  if(!stopped)ks.forEach(k=>{if(!failed[k])S.dl[k]=Date.now()});
+  save();
+  dlNote=stopped?'Stopped. Run it again to continue. Finished areas are kept.':bad?bad+' areas failed. Run it again to retry them.':'Downloaded. Places load instantly, even offline.';
+  dlJob=null;
+  if($('#dl'))placesSheet();
+  refresh();
+}
+function dlBlock(){
+  const ks=Object.keys(LAYERS).filter(k=>!LAYERS[k].local),all=ks.every(k=>S.dl[k]);
+  const msg=dlJob?dlMsg:dlNote||(all?'Downloaded. Places load instantly, even offline.':'Not downloaded yet, so places load slowly as you pan. Download once to make them instant.');
+  return `<div class="row"><button class="b" data-a="dlall">${all?'Update county data':'Download county data'}</button>${dlJob?'<button class="g" data-a="dlstop">Stop</button>':''}</div><small id="dl">${msg}</small>`;
+}
 function ensure(){
   const z=map.getZoom(),b=map.getBounds().pad(.1);
   Object.keys(LAYERS).forEach(k=>{
     const d=LAYERS[k];
     if(!ON[k]||d.local||z<d.min)return;
+    if(!loaded[k]){loadCached(k);return}
+    if(S.dl[k])return;
     const a=tileOf(b.getNorth(),b.getWest(),d.tz),c=tileOf(b.getSouth(),b.getEast(),d.tz);
     if((c.x-a.x+1)*(c.y-a.y+1)>30)return;
     for(let x=a.x;x<=c.x;x++)for(let y=a.y;y<=c.y;y++){
       const tb=tileBox(x,y,d.tz);
       if(tb.s>COUNTY.n||tb.n<COUNTY.s||tb.w>COUNTY.e||tb.e<COUNTY.w)continue;
-      const key='v3:'+k+':'+d.tz+':'+x+':'+y;
+      const key=tileKey(k,d.tz,x,y);
       if(done.has(key)||inflight.has(key))continue;
       if(failedAt[key]&&Date.now()-failedAt[key]<20000)continue;
       inflight.add(key);queue.push({key,layer:k,tx:x,ty:y,tz:d.tz});
@@ -451,7 +510,7 @@ function showPoi(id,fl){
 }
 function placesSheet(){
   sheet(`<b>Places</b><small>Every layer starts off. Downloaded places come from OpenStreetMap, so add or edit anything that’s missing.</small>
-  <div class="lg">${Object.keys(LAYERS).map(k=>{const d=LAYERS[k];return `<button class="lb${ON[k]?' on':''}" data-a="lyr" data-k="${k}" style="--c:${d.c}"><span>${d.e}</span><b>${d.n}</b><small id="ls-${k}"></small></button>`}).join('')}</div>`);
+  ${dlBlock()}<div class="lg">${Object.keys(LAYERS).map(k=>{const d=LAYERS[k];return `<button class="lb${ON[k]?' on':''}" data-a="lyr" data-k="${k}" style="--c:${d.c}"><span>${d.e}</span><b>${d.n}</b><small id="ls-${k}"></small></button>`}).join('')}</div>`);
   updStatus();
 }
 function syncBtns(r){$('#vbtn').classList.toggle('on',!!r.v);$('#wbtn').classList.toggle('on',!!r.w)}
@@ -531,6 +590,8 @@ const act={
     S.pois.push({id:'u'+Date.now(),cu:1,name:($('#pn').value||'Untitled').trim(),layer:pLayer,lat:+d.lat,lon:+d.lon,v:0});
     ON[pLayer]=true;save();sheet('');refresh();ensure();
   },
+  dlall:()=>{dlNote='';downloadAll(Object.keys(S.dl).length>0&&Object.keys(LAYERS).filter(k=>!LAYERS[k].local).every(k=>S.dl[k]));placesSheet()},
+  dlstop:()=>{if(dlJob)dlJob.stop=true},
   lyr:d=>{ON[d.k]=!ON[d.k];ensure();refresh();placesSheet()},
   vis:()=>{const r=rec(curId);r.v=r.v?0:1;if(r.v){r.vd=Date.now();r.w=0}else r.vd=0;syncBtns(r);save();refreshSoon()},
   want:()=>{const r=rec(curId);r.w=r.w?0:1;if(r.w){r.v=0;r.vd=0}syncBtns(r);save();refreshSoon()},
