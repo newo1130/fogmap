@@ -59,11 +59,12 @@ p{margin:14px 0 4px}
 .pin .nm{position:absolute;top:33px;left:50%;transform:translateX(-50%);white-space:nowrap;font:600 11px Oswald,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 3px #000;pointer-events:none}
 .me{width:16px;height:16px;border-radius:50%;background:#2f7bff;border:3px solid #fff;box-shadow:0 0 0 4px #2f7bff55}
 .leaflet-container{font-family:Oswald,sans-serif}
+.cc{border:1px solid var(--ln);border-radius:10px;padding:8px 10px;margin:8px 0}
 </style></head>
 <body>
 <header id="hud"><span id="st"></span><span id="hint"></span></header>
 <main id="stage"><div id="map"></div><aside id="tools">
-<button data-a="mode" data-m="reveal"><span>🌫️</span><small>Reveal</small></button>
+<button data-a="mode" data-m="reveal"><span>🌫️</span><small>Fog</small></button>
 <button data-a="mode" data-m="poi"><span>➕</span><small>Add</small></button>
 <button data-a="places" data-tool="layers"><span>🧭</span><small>Layers</small></button>
 <button data-a="style" data-tool="style"><span>🎨</span><small>Style</small></button>
@@ -162,7 +163,7 @@ if(S.dlv!==5){S.dl={};S.dlv=5}   /* data format changed, so the county needs one
 S.set={...SET_DEF,...(S.set||{})};brush=S.set.brush;
 let st;
 function save(){clearTimeout(st);st=setTimeout(()=>{
-  Object.keys(S.meta).forEach(k=>{const m=S.meta[k];if(!m.v&&!m.r&&!m.n&&!m.nm&&!m.w&&!m.del)delete S.meta[k]});
+  Object.keys(S.meta).forEach(k=>{const m=S.meta[k];if(!m.v&&!m.r&&!m.n&&!m.nm&&!m.cx&&!m.w&&!m.del)delete S.meta[k]});
   try{localStorage.setItem(KEY,JSON.stringify({s:S,rev:[...rev]}))}catch(e){say('Storage is full. Export a backup.')}
 },300)}
 const say=t=>$('#hint').textContent=t;
@@ -197,6 +198,8 @@ const fogCanvas=L.DomUtil.create('canvas','',map.getPane('fog'));
 fogCanvas.style.pointerEvents='none';
 const fx=fogCanvas.getContext('2d');
 function drawFog(){
+  if(S.fogOff){fogCanvas.style.display='none';stats();return}
+  fogCanvas.style.display='';
   const s=map.getSize(),d=window.devicePixelRatio||1;
   if(fogCanvas.width!==Math.round(s.x*d)||fogCanvas.height!==Math.round(s.y*d)){fogCanvas.width=Math.round(s.x*d);fogCanvas.height=Math.round(s.y*d);fogCanvas.style.width=s.x+'px';fogCanvas.style.height=s.y+'px'}
   L.DomUtil.setPosition(fogCanvas,map.containerPointToLayerPoint([0,0]));
@@ -355,7 +358,7 @@ async function fetchTile(t,force){
 }
 async function downloadAll(force){
   if(dlJob)return;
-  dlJob={stop:false};
+  dlJob={stop:false};holdScreen();
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
   const ks=Object.keys(LAYERS).filter(k=>!LAYERS[k].local),tasks=[],failed={},total={};
   ks.forEach(k=>{const ts=countyTiles(k);total[k]=ts.length;ts.forEach(t=>tasks.push({...t,layer:k}))});
@@ -369,6 +372,7 @@ async function downloadAll(force){
     }
   };
   await Promise.all([worker(),worker()]);
+  dropScreen();
   const stopped=dlJob.stop,bad=Object.values(failed).reduce((a,b)=>a+b,0);
   if(!stopped)ks.forEach(k=>{if(!failed[k])S.dl[k]=Date.now()});
   save();
@@ -380,7 +384,7 @@ async function downloadAll(force){
 function dlBlock(){
   const ks=Object.keys(LAYERS).filter(k=>!LAYERS[k].local),all=ks.every(k=>S.dl[k]);
   const msg=dlJob?dlMsg:dlNote||(all?'Downloaded. Places load instantly, even offline.':'Not downloaded yet.');
-  return `<div style="margin-top:8px"><b style="font-weight:600">OpenStreetMap · Flathead County</b><small>Coffee, bars, restaurants, camping, water access, and trails.</small></div><div class="row"><button class="b" data-a="dlall">${all?'Update':'Download'}</button>${dlJob?'<button class="g" data-a="dlstop">Stop</button>':''}</div><small id="dl">${msg}</small>`;
+  return `<div style="margin-top:8px"><b style="font-weight:600">OpenStreetMap · Flathead County</b><small>Coffee, bars, restaurants, camping, water access, and trails.</small></div><div class="row"><button class="b" data-a="dlall">${all?'Update':'Download'}</button>${dlJob?'<button class="g" data-a="dlstop">Stop</button>':''}</div><small id="dl">${msg}</small>${dlJob?'<small>Keep the app open. Your screen stays on until it finishes.</small>':''}`;
 }
 function ensure(){
   Object.keys(LAYERS).forEach(k=>{if(!LAYERS[k].local&&ON[k]&&!ready[k])loadCached(k)});
@@ -388,13 +392,13 @@ function ensure(){
 }
 
 /* records: your own places live in S.pois, edits to downloaded places live in S.meta */
-function eff(o){if(o.cu)return o;const m=S.meta[o.id]||{};return{...o,name:m.nm||o.name,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del}}
+function eff(o){if(o.cu)return o;const m=S.meta[o.id]||{};return{...o,name:m.nm||o.name,cz:m.cx||o.cz,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del}}
 function rawOf(id){for(const k in IDX){const o=IDX[k].get(id);if(o)return o}}
 function find(id){
   const c=S.pois.find(p=>p.id===id);if(c)return c;
   const o=rawOf(id);if(o)return eff(o);
   const m=S.meta[id];
-  if(m&&m.lat!=null&&LAYERS[m.ly])return{id,layer:m.ly,sub:m.sb,cz:m.cz,name:m.nm||m.n0,lat:m.lat,lon:m.lon,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del};
+  if(m&&m.lat!=null&&LAYERS[m.ly])return{id,layer:m.ly,sub:m.sb,cz:m.cx||m.cz,name:m.nm||m.n0,lat:m.lat,lon:m.lon,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del};
 }
 function rec(id){
   const c=S.pois.find(p=>p.id===id);if(c)return c;
@@ -438,7 +442,7 @@ function refresh(){
         }
       }
       if(!o.lat||!b.contains([o.lat,o.lon]))continue;
-      if(S.hideFog&&!rev.has(cellKey(o.lat,o.lon)))continue;
+      if(S.hideFog&&!S.fogOff&&!rev.has(cellKey(o.lat,o.lon)))continue;
       if(n>=1500)continue;
       n++;
       vis.push({id:o.id,k,sub:o.sub,lat:o.lat,lon:o.lon,name:o.name,v:o.v,w:o.w,r:o.r});
@@ -548,7 +552,7 @@ function showPoi(id){
   <textarea id="pnt" rows="3" placeholder="Notes">${esc(o.n||'')}</textarea>
   <div class="row"><a class="b" href="https://maps.apple.com/?daddr=${o.lat},${o.lon}&dirflg=d" target="_blank" rel="noopener">Directions</a>${browseOpen()?'<button class="g" data-a="onmap">Show on map</button>':''}<button class="g" data-a="del">Delete</button><button class="g" data-a="close">Done</button></div>`);
 }
-function cuisineCounts(){const m={};for(const o of IDX.food.values()){const c=o.cz||'Other';m[c]=(m[c]||0)+1}return m}
+function cuisineCounts(){const m={};for(const o of IDX.food.values()){const c=eff(o).cz||'Other';m[c]=(m[c]||0)+1}return m}
 function cuiChips(a,sel){const cu=cuisineCounts();return CUI_ORDER.filter(c=>cu[c]).map(c=>`<button class="c${sel.has(c)?' on':''}" data-a="${a}" data-c="${esc(c)}" style="font-size:13px">${esc(c)} ${cu[c]}</button>`).join('')}
 function placesSheet(){
   sheet(`<b>Layers</b><small>Every layer starts off. Places come from OpenStreetMap, so add or edit anything that’s missing.</small>
@@ -567,6 +571,7 @@ const browseOpen=()=>curTab==='browse';
 function markBar(){
   document.querySelectorAll('#bar [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===curTab));
   document.querySelectorAll('#tools [data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===mode));
+  const fb=document.querySelector('#tools [data-m="reveal"] small');if(fb)fb.textContent=S.fogOff?'Fog off':'Fog';
   const sh=$('#sheet');document.querySelectorAll('#tools [data-tool]').forEach(b=>b.classList.toggle('on',sh.style.display==='block'&&sh.dataset.k===b.dataset.tool));
 }
 function showTab(t){
@@ -577,7 +582,7 @@ function showTab(t){
   sheet('');markBar();
   if(t==='explore'){say(HINTS[mode]);setTimeout(()=>map.invalidateSize(),0)}
   if(t==='browse'){renderBrowse();Promise.all(Object.keys(LAYERS).filter(k=>!LAYERS[k].local).map(loadCached)).then(()=>{if(browseOpen())renderBrowse()})}
-  if(t==='settings'){renderSettings();loadManifest()}
+  if(t==='settings'){setView='main';renderSettings();loadManifest()}
 }
 function allItems(){
   const m=new Map();
@@ -653,7 +658,9 @@ function drawHome(){
   homeMarker.on('click',e=>{L.DomEvent.stopPropagation(e);L.popup().setLatLng([S.home.lat,S.home.lon]).setContent('<b>Home</b><br>'+esc(S.home.addr||'')).openOn(map)});
 }
 function setHome(lat,lon){S.home={lat,lon,addr:'Moved by you'};settingHome=false;save();drawHome();say('Home moved')}
-function revealSheet(){sheet(`<b>Brush size</b><div class="ch">${[150,400,1000].map(m=>`<button class="c${m===brush?' on':''}" data-a="br" data-m="${m}">${m<1000?m+' m':'1 km'}</button>`).join('')}</div>`)}
+function revealSheet(){sheet(`<b>Fog</b><div class="ch"><button class="c${S.fogOff?'':' on'}" data-a="fogset" data-v="on">On</button><button class="c${S.fogOff?' on':''}" data-a="fogset" data-v="off">Off</button></div>
+  <small>Off only hides the fog. Everything you’ve revealed is kept and comes back when you turn it on.</small>
+  <p style="margin:12px 0 4px"><b>Brush size</b></p><div class="ch">${[150,400,1000].map(m=>`<button class="c${m===brush?' on':''}" data-a="br" data-m="${m}">${m<1000?m+' m':'1 km'}</button>`).join('')}</div>`)}
 function styleSheet(){
   sheet(`<b>Map style</b><div class="ch">${Object.keys(BASES).map(k=>`<button class="c${S.base===k?' on':''}" data-a="base" data-k="${k}">${BASES[k].name}</button>`).join('')}</div>
   <div class="ch"><button class="c${S.lands?' on':''}" data-a="lands">Public lands</button></div>
@@ -665,10 +672,14 @@ function toggleTool(name,fn){
   if(s.style.display==='block'&&s.dataset.k===name){sheet('');return}
   setMode('pan');fn();
 }
-let wl=null;
+let wl=null,dwl=null,dlHold=0;
 async function wakeOn(){try{if(S.set.wake&&watch!=null&&navigator.wakeLock&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}}
 function wakeOff(){try{if(wl)wl.release()}catch(e){}wl=null}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wakeOn()});
+/* downloads and searches keep the screen on until they finish, whatever the GPS setting says */
+async function grabScreen(){try{if(dlHold>0&&navigator.wakeLock&&!dwl){dwl=await navigator.wakeLock.request('screen');dwl.addEventListener('release',()=>{dwl=null})}}catch(e){}}
+function holdScreen(){dlHold++;grabScreen()}
+function dropScreen(){dlHold=Math.max(0,dlHold-1);if(!dlHold){try{if(dwl)dwl.release()}catch(e){}dwl=null}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){wakeOn();grabScreen()}});
 function applySet(k){
   save();
   if(k==='fog')drawFog();
@@ -712,7 +723,7 @@ function reloadAll(){
 }
 async function installPack(id){
   const m=(manifest||[]).find(x=>x.id===id);if(!m||packBusy)return;
-  packBusy=id;delete packErr[id];renderSettings();
+  packBusy=id;delete packErr[id];holdScreen();renderSettings();
   try{
     const r=await fetch(m.file||('pack-'+id+'.json'),{cache:'no-store'});
     if(!r.ok)throw new Error('missing');
@@ -721,7 +732,7 @@ async function installPack(id){
     S.packs[id]={name:m.name||j.name||id,v:m.v||1,count:(j.places||[]).length,t:Date.now()};
     save();reloadAll();
   }catch(e){packErr[id]=1}
-  packBusy=null;renderSettings();
+  packBusy=null;dropScreen();renderSettings();
 }
 async function removePack(id){
   await idb('put','pack:'+id,null);delete S.packs[id];save();reloadAll();renderSettings();
@@ -740,6 +751,7 @@ function packsBlock(){
   return rows.join('')+(note?`<small>${note}</small>`:'');
 }
 function renderSettings(){
+  if(setView==='clean'){renderClean();return}
   const hidden=Object.keys(S.meta).filter(k=>S.meta[k].del).length;
   const sc=(k,opts)=>`<div class="ch">${opts.map(([v,l])=>`<button class="c${String(S.set[k])===String(v)?' on':''}" data-a="set" data-k="${k}" data-v="${v}" style="font-size:13px">${l}</button>`).join('')}</div>`;
   const tg=(on,a,k,l)=>`<button class="c${on?' on':''}" data-a="${a}" data-k="${k}" style="font-size:13px">${l}</button>`;
@@ -749,6 +761,7 @@ function renderSettings(){
   <div style="margin-top:14px"><b style="font-weight:600">Lists</b></div>
   ${packsBlock()}
   <div class="row"><button class="g" data-a="pkcheck" style="padding:6px 12px">Check for new lists</button>${hidden?`<button class="g" data-a="restore" style="padding:6px 12px">Restore ${hidden} deleted ${hidden===1?'place':'places'}</button>`:''}</div>
+  <p><b>Clean places</b></p><small>Find places with missing info and merge duplicates. You approve every change.</small><div class="row"><button class="b" data-a="cclean">Clean places</button></div>
   <p><b>Home</b></p><small>${esc(S.home.addr||'')}</small><div class="row"><button class="g" data-a="sethome">Move home on the map</button></div>
   <p><b>Open the app on</b></p>${sc('start',[['last','Where I left off'],['home','Home']])}
   <p><b>Fog darkness</b></p>${sc('fog',[['light','Light'],['normal','Normal'],['dark','Dark']])}
@@ -756,7 +769,7 @@ function renderSettings(){
   <p><b>Default brush size</b></p>${sc('brush',[[150,'150 m'],[400,'400 m'],[1000,'1 km']])}
   <p><b>Place names on the map</b></p>${sc('labels',[[0,'Off'],[15,'Close up'],[14,'Zoomed in'],[13,'Wider']])}
   <p><b>Public land shading</b></p>${sc('shade',[['light','Light'],['normal','Normal'],['strong','Strong']])}
-  <p><b>Declutter</b></p><div class="ch">${tg(S.set.hideVisited,'tset','hideVisited','Hide places I’ve visited')}${tg(S.hideFog,'hidefog','','Hide places in fog')}</div>
+  <p><b>Declutter</b></p><div class="ch">${tg(S.set.hideVisited,'tset','hideVisited','Hide places I’ve visited')}${tg(S.hideFog,'hidefog','','Hide places in fog')}${tg(!S.fogOff,'fogtog','','Show fog')}</div>
   <p><b>GPS</b></p><div class="ch">${tg(S.set.wake,'tset','wake','Keep screen on while GPS is on')}</div><small>Screen lock stops location tracking in a web app, so this keeps the screen awake during a trip.</small>
   <p><b>Backup</b></p><div class="row"><button class="g" data-a="export">Export</button><button class="g" data-a="import">Import</button><button class="g" data-a="rf">Reset fog</button></div>
   <textarea id="bk" rows="3" placeholder="Backup text appears here. Paste a backup here to import."></textarea>`;
@@ -766,6 +779,161 @@ function setMode(m){
   say(HINTS[m]);
   if(m==='reveal'){map.dragging.disable();cont.style.touchAction='none';revealSheet()}
   else{map.dragging.enable();cont.style.touchAction='';sheet('')}
+}
+
+/* ---------- clean places: missing info and duplicates ---------- */
+let setView='main',cGroup=null,cLimit=40,cDump=0,cOut='',cBusy=false,cStop=false,cStatus='',cKeep={},fixId=null,fixCz=null;
+const sug={};
+const ign=()=>S.ign=S.ign||{},nd=()=>S.nd=S.nd||{};
+const canonCui=(c,name)=>{if(!c)return null;const lab=CUI_ORDER.find(x=>x.toLowerCase()===String(c).toLowerCase());return lab||cuisineOf({cuisine:String(c)},name||'')};
+function nameMissing(o){
+  const d=LAYERS[o.layer]||{},nm=String(o.name||'').trim().toLowerCase();
+  return !nm||nm==='untitled'||nm==='unnamed'||nm===String(d.fb||'\u0000').toLowerCase();
+}
+function missingOf(o){
+  const d=LAYERS[o.layer],m=[];if(!d||d.trail)return m;
+  if(nameMissing(o)&&!ign()[o.id+'|name'])m.push('name');
+  if(tOf(o).id==='rest'&&(!o.cz||o.cz==='Other')&&!ign()[o.id+'|cuisine'])m.push('cuisine');
+  return m;
+}
+function applyFix(id,f){
+  const o=find(id);if(!o)return false;
+  if(o.cu){const p=S.pois.find(p=>p.id===id);if(f.name)p.name=f.name;if(f.cz)p.cz=f.cz}
+  else{const r=rec(id);if(f.name)r.nm=f.name;if(f.cz)r.cx=f.cz}
+  return true;
+}
+function delPlace(id){if(S.pois.some(p=>p.id===id))S.pois=S.pois.filter(p=>p.id!==id);else rec(id).del=1}
+const STOP=new Set(['the','and','of','at','a','co','inc','llc','company']);
+const tokSet=s=>new Set(String(s||'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9 ]+/g,' ').split(/\s+/).filter(t=>t&&!STOP.has(t)));
+const GEN=new Set(['restaurant','cafe','coffee','bar','grill','pub','kitchen','shop','house','roasters','bistro','eatery','company']);
+function sameName(a,b){
+  if(!a.size||!b.size)return false;
+  const sa=new Set([...a].filter(t=>!GEN.has(t))),sb=new Set([...b].filter(t=>!GEN.has(t)));
+  if(!sa.size||!sb.size){return a.size===b.size&&[...a].every(t=>b.has(t))}
+  const [x,y]=sa.size<=sb.size?[sa,sb]:[sb,sa];
+  for(const t of x)if(!y.has(t))return false;
+  return x.size===y.size||x.size>=2;
+}
+const meters=(a,b)=>Math.hypot((a.lat-b.lat)*111320,(a.lon-b.lon)*111320*Math.cos(a.lat*Math.PI/180));
+const dupScore=o=>(o.v?4:0)+(o.r?2:0)+(o.n?2:0)+(o.w?1:0)+(o.cu?1:0)+(o.pack?.5:0);
+const defKeep=items=>items.slice().sort((a,b)=>dupScore(b)-dupScore(a)||String(b.name).length-String(a.name).length)[0].id;
+function findDups(items){
+  const c=items.filter(o=>{const d=LAYERS[o.layer];return d&&!d.trail&&o.lat&&o.lon&&!nameMissing(o)});
+  const gk=o=>{const t=tOf(o);return t.g==='food'?'food':t.id};
+  const tk=new Map(c.map(o=>[o.id,tokSet(o.name)]));
+  const cell=o=>[Math.floor(o.lat/.002),Math.floor(o.lon/.003)],B=new Map();
+  c.forEach(o=>{const [i,j]=cell(o),k=gk(o)+'|'+i+'|'+j;if(!B.has(k))B.set(k,[]);B.get(k).push(o)});
+  const par=new Map(c.map(o=>[o.id,o.id])),f=x=>{while(par.get(x)!==x){par.set(x,par.get(par.get(x)));x=par.get(x)}return x};
+  c.forEach(o=>{
+    const [i,j]=cell(o);
+    for(let di=-1;di<=1;di++)for(let dj=-1;dj<=1;dj++){
+      const l=B.get(gk(o)+'|'+(i+di)+'|'+(j+dj));if(!l)continue;
+      for(const p of l){
+        if(p.id<=o.id||!sameName(tk.get(o.id),tk.get(p.id))||meters(o,p)>120)continue;
+        par.set(f(o.id),f(p.id));
+      }
+    }
+  });
+  const G=new Map();c.forEach(o=>{const r=f(o.id);if(!G.has(r))G.set(r,[]);G.get(r).push(o)});
+  return [...G.values()].filter(g=>g.length>1).map(items=>({items,key:items.map(o=>o.id).sort().join('|')}))
+    .filter(g=>!nd()[g.key]).sort((a,b)=>String(a.items[0].name).localeCompare(String(b.items[0].name)));
+}
+function cleanData(){
+  const items=allItems().filter(o=>!cGroup||tOf(o).g===cGroup);
+  return{total:items.length,miss:items.map(o=>({o,m:missingOf(o)})).filter(x=>x.m.length),dups:findDups(items)};
+}
+function mergeGroup(items,keepId,combine){
+  const k=items.find(o=>o.id===keepId)||items[0],kr=rec(k.id),others=items.filter(o=>o.id!==k.id);
+  if(combine){
+    if(k.v||others.some(o=>o.v)){const ds=[k,...others].filter(o=>o.v&&o.vd).map(o=>o.vd);kr.v=1;kr.w=0;kr.vd=ds.length?Math.min(...ds):Date.now()}
+    else if(others.some(o=>o.w))kr.w=1;
+    if(!k.r){const r=Math.max(0,...others.map(o=>o.r||0));if(r)kr.r=r}
+    let n=k.n||'';
+    others.forEach(o=>{const t=(o.n||'').trim();if(t&&!n.toLowerCase().includes(t.toLowerCase()))n=n?n+'\n'+t:t});
+    if(n!==(k.n||''))kr.n=n;
+    if(missingOf(k).includes('cuisine')){const c=others.map(o=>o.cz).find(c=>c&&c!=='Other');if(c)applyFix(k.id,{cz:c})}
+  }
+  others.forEach(o=>delPlace(o.id));
+}
+/* search suggestions come from OpenStreetMap's Nominatim service */
+async function nomi(url){const r=await fetch(url,{headers:{Accept:'application/json'}});if(!r.ok)throw new Error('x');return r.json()}
+async function suggestOne(o){
+  const miss=missingOf(o);let hits=[];
+  try{
+    if(!miss.includes('name')){
+      const dx=.01,q=encodeURIComponent(o.name);
+      hits=(await nomi('https://nominatim.openstreetmap.org/search?format=jsonv2&extratags=1&limit=5&bounded=1&viewbox='+(o.lon-dx)+','+(o.lat+dx)+','+(o.lon+dx)+','+(o.lat-dx)+'&q='+q)).filter(h=>meters(o,{lat:+h.lat,lon:+h.lon})<250);
+    }else{
+      const h=await nomi('https://nominatim.openstreetmap.org/reverse?format=jsonv2&extratags=1&namedetails=1&zoom=18&lat='+o.lat+'&lon='+o.lon);
+      if(h&&h.name&&meters(o,{lat:+h.lat,lon:+h.lon})<80)hits=[h];
+    }
+  }catch(e){return null}
+  const h=hits[0],r={};
+  if(h){
+    if(miss.includes('name')&&h.name)r.name=h.name;
+    if(miss.includes('cuisine')){const c=canonCui(h.extratags&&h.extratags.cuisine,r.name||o.name);if(c&&c!=='Other')r.cz=c}
+  }
+  return r.name||r.cz?r:{none:1};
+}
+const setCs=t=>{cStatus=t;const e=$('#cs');if(e)e.textContent=t};
+async function suggestAll(){
+  if(cBusy)return;cBusy=true;cStop=false;holdScreen();
+  const todo=cleanData().miss.filter(x=>!sug[x.o.id]).slice(0,100);let n=0,off=false;
+  for(const x of todo){
+    if(cStop||setView!=='clean')break;
+    setCs('Searching '+(n+1)+' of '+todo.length+'…');
+    const r=await suggestOne(x.o);
+    if(r===null){off=true;break}
+    sug[x.o.id]=r;n++;
+    await sleep(1100);
+  }
+  dropScreen();cBusy=false;
+  cStatus=off?'Couldn’t reach the search service. Check your connection.':n?'Searched '+n+' places. Review the suggestions below.':'Nothing left to search.';
+  if(setView==='clean')renderClean();
+}
+function fixForm(id){
+  const o=find(id);if(!o)return;
+  fixId=id;fixCz=o.cz&&o.cz!=='Other'?o.cz:null;
+  sheet(`<b>${esc(placeLabel(o))}</b>
+  <input id="fnm" placeholder="Name" value="${nameMissing(o)?'':esc(o.name)}">
+  ${tOf(o).id==='rest'?`<small>Cuisine</small><div class="ch">${CUI_ORDER.map(c=>`<button class="c${c===fixCz?' on':''}" data-a="fcz" data-c="${esc(c)}" style="font-size:13px">${esc(c)}</button>`).join('')}</div>`:''}
+  <div class="row"><button class="b" data-a="fsave">Save</button><button class="g" data-a="fcancel">Cancel</button></div>`);
+}
+async function enterClean(){
+  setView='clean';cStatus='';$('#settings').scrollTop=0;
+  $('#settings').innerHTML='<small>Scanning places…</small>';
+  await Promise.all(Object.keys(LAYERS).filter(k=>!LAYERS[k].local).map(loadCached));
+  if(setView==='clean')renderClean();
+}
+const userBits=o=>(o.v?' · ✓ visited':'')+(o.w?' · ★ want':'')+(o.r?' · rated '+o.r:'')+(o.n?' · has notes':'');
+function renderClean(){
+  const {total,miss,dups}=cleanData(),sg=miss.filter(x=>sug[x.o.id]&&!sug[x.o.id].none).length;
+  const mrow=({o,m})=>{const s=sug[o.id],id=esc(o.id);
+    return `<div class="cc"><div class="row" style="margin:0;flex-wrap:nowrap"><span style="font-size:20px">${tOf(o).e}</span><div style="flex:1;min-width:0"><b style="font-weight:600">${esc(m.includes('name')?'(no name)':o.name)}</b><small style="margin:0">${esc(placeLabel(o))} · missing ${m.join(' and ')}</small></div></div>
+    ${s?(s.none?'<small>No suggestion found.</small>':`<small>Suggested: ${esc([s.name,s.cz].filter(Boolean).join(' · '))}</small>`):''}
+    <div class="row" style="margin-top:6px">${s&&!s.none?`<button class="b" data-a="cacc" data-id="${id}" style="padding:6px 12px">Accept</button>`:''}<button class="g" data-a="cfix" data-id="${id}" style="padding:6px 12px">Enter</button><button class="g" data-a="csug1" data-id="${id}" style="padding:6px 12px">Search</button><button class="g" data-a="cign" data-id="${id}" style="padding:6px 12px">Ignore</button></div></div>`};
+  const grow=g=>{
+    const keep=g.items.some(o=>o.id===cKeep[g.key])?cKeep[g.key]:defKeep(g.items),k=esc(g.key);
+    const far=Math.round(Math.max(...g.items.map(o=>meters(g.items[0],o))));
+    return `<div class="cc">${g.items.map(o=>`<button class="li" data-a="ckeep" data-k="${k}" data-id="${esc(o.id)}"><span>${o.id===keep?'●':'○'}</span><div><b>${esc(o.name)}</b><small>${esc(placeLabel(o))} · ${o.cu?'yours':o.pack?esc((S.packs[o.pack]||{}).name||'list'):'OpenStreetMap'}${userBits(o)}</small></div></button>`).join('')}
+    <small>Tap to choose the one to keep (●). They are within ${far} m of each other.</small>
+    <div class="row"><button class="b" data-a="cmerge" data-k="${k}" style="padding:6px 12px">Merge</button><button class="g" data-a="cdelx" data-k="${k}" style="padding:6px 12px">Delete the others</button><button class="g" data-a="cnodup" data-k="${k}" style="padding:6px 12px">Not duplicates</button></div></div>`};
+  const ignN=Object.keys(ign()).length;
+  $('#settings').innerHTML=`<div class="row" style="margin-top:0"><button class="g" data-a="cback" style="padding:6px 12px">← Settings</button></div>
+  <b style="font-size:18px">Clean places</b>
+  <small>Nothing changes until you tap a button. Deleted places can be restored from Settings.</small>
+  <div class="ch" style="margin-top:6px">${bchip(!cGroup,'cgr','data-k=""','All types')}${GROUPS.map(g=>bchip(cGroup===g.id,'cgr','data-k="'+g.id+'"',g.e+' '+g.n)).join('')}</div>
+  ${total?'':'<small>No places are downloaded yet. Download places in Settings first.</small>'}
+  <p><b>Missing info</b> <small style="display:inline">${miss.length} ${miss.length===1?'place':'places'}</small></p>
+  <div class="row"><button class="b" data-a="${cBusy?'cstop':'csugall'}">${cBusy?'Stop searching':'Search for suggestions'}</button><button class="g" data-a="cexport">${cDump?'Export next 150':'Export for Claude'}</button>${sg?`<button class="g" data-a="caccall">Accept ${sg} suggestions</button>`:''}</div>
+  <small id="cs">${esc(cStatus)}</small>
+  ${cOut?`<textarea id="cx" rows="4" readonly>${esc(cOut)}</textarea>`:''}
+  <textarea id="cf" rows="2" placeholder="Paste fixes from Claude here"></textarea><div class="row" style="margin-top:0"><button class="g" data-a="capply" style="padding:6px 12px">Apply fixes</button>${ignN?`<button class="g" data-a="cunign" style="padding:6px 12px">Show ${ignN} ignored</button>`:''}</div>
+  ${miss.slice(0,cLimit).map(mrow).join('')}${miss.length>cLimit?'<div class="row"><button class="g" data-a="cmore">Show more</button></div>':''}
+  <p><b>Possible duplicates</b> <small style="display:inline">${dups.length} ${dups.length===1?'group':'groups'}</small></p>
+  <small>Same kind of place, similar name, within about 120 m.</small>
+  ${dups.length>1?'<div class="row"><button class="g" data-a="cmergeall">Merge all '+dups.length+' groups</button></div>':''}
+  ${dups.slice(0,cLimit).map(grow).join('')}${dups.length>cLimit?'<div class="row"><button class="g" data-a="cmore">Show more</button></div>':''}`;
 }
 
 /* actions */
@@ -780,6 +948,77 @@ const act={
   pkget:d=>installPack(d.id),
   pkdel:d=>removePack(d.id),
   pkcheck:()=>{manifest=null;renderSettings();loadManifest()},
+  fogset:d=>{S.fogOff=d.v==='off';save();drawFog();refresh();markBar();revealSheet()},
+  fogtog:()=>{S.fogOff=!S.fogOff;save();drawFog();refresh();markBar();renderSettings()},
+  cclean:()=>enterClean(),
+  cback:()=>{setView='main';renderSettings();$('#settings').scrollTop=0},
+  cgr:d=>{cGroup=d.k||null;cLimit=40;cDump=0;renderClean()},
+  cmore:()=>{cLimit+=40;renderClean()},
+  cfix:d=>fixForm(d.id),
+  fcz:d=>{fixCz=d.c;document.querySelectorAll('#sheet .c').forEach(b=>b.classList.toggle('on',b.dataset.c===d.c))},
+  fsave:()=>{
+    const o=find(fixId);if(o){
+      const nm=($('#fnm').value||'').trim(),f={};
+      if(nm&&nm!==o.name)f.name=nm;
+      if(fixCz&&fixCz!==o.cz)f.cz=fixCz;
+      applyFix(fixId,f);
+      if(fixCz==='Other')ign()[fixId+'|cuisine']=1;
+      save();refresh();
+    }
+    sheet('');renderClean();
+  },
+  fcancel:()=>{sheet('');renderClean()},
+  cign:d=>{const o=find(d.id);if(o)missingOf(o).forEach(f=>ign()[o.id+'|'+f]=1);save();renderClean()},
+  cunign:()=>{S.ign={};save();renderClean()},
+  csug1:async d=>{
+    const o=find(d.id);if(!o)return;
+    setCs('Searching…');
+    const r=await suggestOne(o);
+    if(r===null)cStatus='Couldn’t reach the search service. Check your connection.';else{sug[o.id]=r;cStatus=''}
+    if(setView==='clean')renderClean();
+  },
+  csugall:()=>suggestAll(),
+  cstop:()=>{cStop=true},
+  cacc:d=>{const r=sug[d.id];if(r&&!r.none)applyFix(d.id,{name:r.name,cz:r.cz});delete sug[d.id];save();refresh();renderClean()},
+  caccall:()=>{
+    let n=0;
+    Object.keys(sug).forEach(id=>{const r=sug[id];if(r&&!r.none&&find(id)){applyFix(id,{name:r.name,cz:r.cz});n++}delete sug[id]});
+    cStatus='Accepted '+n+' suggestions.';save();refresh();renderClean();
+  },
+  cexport:()=>{
+    const all=cleanData().miss;if(cDump>=all.length)cDump=0;
+    const part=all.slice(cDump,cDump+150);
+    const out={fogmap:'missing-info',task:'Search the web for each place near its coordinates and fill in every field listed in "missing". Reply with only JSON like {"fixes":[{"id":"…","name":"…","cuisine":"…"}]}. Leave out anything you cannot verify. Cuisine must be one of: '+CUI_ORDER.filter(c=>c!=='Other').join(', ')+'.',
+      places:part.map(({o,m})=>({id:o.id,name:nameMissing(o)?'':o.name,type:tOf(o).n,lat:o.lat,lon:o.lon,list:o.pack?(S.packs[o.pack]||{}).name||'':'',missing:m}))};
+    cOut=JSON.stringify(out);
+    try{navigator.clipboard.writeText(cOut)}catch(e){}
+    cStatus='Copied '+part.length+' of '+all.length+' places. Paste them into your chat with Claude, then paste the reply below.';
+    cDump=cDump+150>=all.length?0:cDump+150;
+    renderClean();
+  },
+  capply:()=>{
+    let j;
+    try{j=JSON.parse(($('#cf').value||'').trim().replace(/^```(?:json)?\s*|\s*```$/g,''))}catch(e){cStatus='That isn’t valid JSON.';renderClean();return}
+    const fx=Array.isArray(j)?j:(j.fixes||[]);let n=0,bad=0;
+    fx.forEach(x=>{
+      const o=x&&find(x.id);if(!o){bad++;return}
+      const f={},nm=String(x.name||'').trim();
+      if(nm)f.name=nm;
+      const c=canonCui(x.cuisine,nm||o.name);if(c&&c!=='Other')f.cz=c;
+      if(f.name||f.cz){applyFix(x.id,f);n++}
+    });
+    cStatus='Applied '+n+' fixes'+(bad?'. '+bad+' places weren’t found.':'.');save();refresh();renderClean();
+  },
+  ckeep:d=>{cKeep[d.k]=d.id;renderClean()},
+  cmerge:d=>{const g=cleanData().dups.find(x=>x.key===d.k);if(g){mergeGroup(g.items,cKeep[d.k]||defKeep(g.items),true);save();refresh();stats()}renderClean()},
+  cdelx:d=>{const g=cleanData().dups.find(x=>x.key===d.k);if(g){mergeGroup(g.items,cKeep[d.k]||defKeep(g.items),false);save();refresh();stats()}renderClean()},
+  cnodup:d=>{nd()[d.k]=1;save();renderClean()},
+  cmergeall:(d,b)=>{
+    const gs=cleanData().dups;
+    if(!b.dataset.s){b.dataset.s=1;b.textContent='Tap again to merge '+gs.length+' groups';return}
+    gs.forEach(g=>mergeGroup(g.items,g.items.some(o=>o.id===cKeep[g.key])?cKeep[g.key]:defKeep(g.items),true));
+    cStatus='Merged '+gs.length+' groups.';save();refresh();stats();renderClean();
+  },
   bst:d=>{bStatus=d.k;bLimit=150;renderBrowse()},
   bgr:d=>{bGroup=d.k||null;bSubs.clear();bCui.clear();bLimit=150;renderBrowse()},
   bsub:d=>{if(bSubs.has(d.id))bSubs.delete(d.id);else bSubs.add(d.id);bLimit=150;renderBrowse()},
