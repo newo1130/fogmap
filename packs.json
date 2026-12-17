@@ -6,5 +6,13 @@
   "count": 33,
   "v": 1,
   "file": "pack-swim.json"
+ },
+ {
+  "id": "mtb",
+  "name": "Flathead Valley mountain bike trails",
+  "desc": "Bike parks, trail systems and trailheads",
+  "count": 28,
+  "v": 1,
+  "file": "pack-mtb.json"
  }
 ]

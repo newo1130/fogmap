@@ -1,0 +1,192 @@
+{
+ "name": "Flathead Valley mountain bike trails",
+ "places": [
+  {
+   "name": "Whitefish Mountain Resort Bike Park",
+   "lat": 48.507803,
+   "lon": -114.351656,
+   "type": "mtb",
+   "note": "Lift-served downhill, 23+ miles of trails. Paid lift access in season. Pedal-up options."
+  },
+  {
+   "name": "Spencer Mountain trailhead (Twin Bridges Rd)",
+   "lat": 48.38647,
+   "lon": -114.41404,
+   "type": "mtb",
+   "note": "Freeride and technical downhill, about 20 miles in the broader system. Approximate, from Trailforks. Annual MT Conservation License required. The south end is off Rifle Range Road."
+  },
+  {
+   "name": "Pig Farms Trails (main area)",
+   "lat": 48.331,
+   "lon": -114.435,
+   "type": "mtb",
+   "note": "Interconnected singletrack off Highway 424. Approximate. State land access rules apply."
+  },
+  {
+   "name": "Pig Farms PF-38 trailhead",
+   "lat": 48.31377,
+   "lon": -114.46091,
+   "type": "mtb",
+   "note": "State land access rules apply."
+  },
+  {
+   "name": "Pig Farms PF-7 trailhead",
+   "lat": 48.33319,
+   "lon": -114.44634,
+   "type": "mtb",
+   "note": "State land access rules apply."
+  },
+  {
+   "name": "Cedar Flats Trails (main parking)",
+   "lat": 48.397382,
+   "lon": -114.192844,
+   "type": "mtb",
+   "note": "Columbia Falls. Flowing singletrack and technical features. Parking via 4th Avenue and Barnett Road."
+  },
+  {
+   "name": "Cedar Flats: Snowberry Upper",
+   "lat": 48.42034,
+   "lon": -114.17,
+   "type": "mtb"
+  },
+  {
+   "name": "Cedar Flats: Cedar Ridge Upper",
+   "lat": 48.43184,
+   "lon": -114.18389,
+   "type": "mtb"
+  },
+  {
+   "name": "Cedar Flats: Coronary Bypass",
+   "lat": 48.42649,
+   "lon": -114.1825,
+   "type": "mtb"
+  },
+  {
+   "name": "Herron Park (Foys to Blacktail)",
+   "lat": 48.1505,
+   "lon": -114.3532,
+   "type": "mtb",
+   "note": "2310 Foys Lake Road, Kalispell. Approximate. Traditional bikes only; e-bikes prohibited on the whole Foys to Blacktail system."
+  },
+  {
+   "name": "Emmons Saddle (Foys to Blacktail)",
+   "lat": 48.08,
+   "lon": -114.3,
+   "type": "mtb",
+   "note": "Patrick Creek Road. Approximate. Traditional bikes only."
+  },
+  {
+   "name": "Lakeside to Blacktail access",
+   "lat": 48.024,
+   "lon": -114.356,
+   "type": "mtb",
+   "note": "Approximate. Forest Service Trail 104, 3.2 miles, bikes permitted."
+  },
+  {
+   "name": "Legacy Bike Park (highway turnoff)",
+   "lat": 47.976944,
+   "lon": -114.199444,
+   "type": "mtb",
+   "note": "Lakeside, above Highway 93. Private, shuttle-served downhill park. Ticket required. The access road continues about 15 minutes past the turnoff. Check its website for 2027 opening information."
+  },
+  {
+   "name": "Harrell Forest Community Trails",
+   "lat": 48.07,
+   "lon": -114.08,
+   "type": "mtb",
+   "note": "1017 Bigfork Stage Road, Bigfork. Approximate. 5 to 7 miles of loop routes, non-motorized bikes only."
+  },
+  {
+   "name": "Happy Valley: Bowdish Road access",
+   "lat": 48.321361,
+   "lon": -114.320437,
+   "type": "mtb",
+   "note": "State Trust land access requirements apply."
+  },
+  {
+   "name": "Happy Valley: Elk Trail Access 3",
+   "lat": 48.327449,
+   "lon": -114.327791,
+   "type": "mtb"
+  },
+  {
+   "name": "Happy Valley: HV 1",
+   "lat": 48.325891,
+   "lon": -114.312594,
+   "type": "mtb"
+  },
+  {
+   "name": "Happy Valley: HV 8",
+   "lat": 48.32171,
+   "lon": -114.32107,
+   "type": "mtb"
+  },
+  {
+   "name": "Tally Lake: Tally Lake Road",
+   "lat": 48.41073,
+   "lon": -114.58385,
+   "type": "mtb",
+   "note": "Large Forest Service network. Some routes are shared with motorized users, so check each trail's designation."
+  },
+  {
+   "name": "Tally Lake: Tally Overlook West",
+   "lat": 48.41806,
+   "lon": -114.58071,
+   "type": "mtb"
+  },
+  {
+   "name": "Tally Lake: Tally Loop Road",
+   "lat": 48.397952,
+   "lon": -114.510494,
+   "type": "mtb"
+  },
+  {
+   "name": "Crane Mountain Road access",
+   "lat": 47.94759,
+   "lon": -113.96421,
+   "type": "mtb",
+   "note": "Technical riding and the Bug Creek Trail Project. Verify the legal trailhead and current trail status. Crane Creek Trail 314 is nearby, 2.2 miles, bikes permitted."
+  },
+  {
+   "name": "Beardance trailhead",
+   "lat": 47.956,
+   "lon": -114.034,
+   "type": "mtb",
+   "note": "Highway 35 near mile marker 23. Approximate. Mountain bikes permitted on Trail 76."
+  },
+  {
+   "name": "Whitefish Trail: Lion Mountain trailhead",
+   "lat": 48.40414,
+   "lon": -114.34819,
+   "type": "mtb",
+   "note": "Multi-use network with stacked loops and singletrack."
+  },
+  {
+   "name": "Whitefish Trail: Beaver Lakes trailhead",
+   "lat": 48.42959,
+   "lon": -114.44666,
+   "type": "mtb"
+  },
+  {
+   "name": "Lone Pine State Park",
+   "lat": 48.174,
+   "lon": -114.356,
+   "type": "mtb",
+   "note": "Multi-use trails with valley overlooks. Approximate."
+  },
+  {
+   "name": "Armory Park Pump Track",
+   "lat": 48.40552,
+   "lon": -114.29958,
+   "type": "mtb",
+   "note": "Whitefish. Pump track and dirt jumps. Approximate, from the park's center point."
+  },
+  {
+   "name": "Bond Creek Trail 21 (lower trailhead)",
+   "lat": 47.9092,
+   "lon": -113.83387,
+   "type": "mtb",
+   "note": "7.5-mile Forest Service trail off Highway 83 near mile marker 71. Bikes permitted."
+  }
+ ]
+}
