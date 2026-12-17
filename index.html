@@ -93,13 +93,13 @@ const NC='["brand"!~"."]["brand:wikidata"!~"."]';
 const CHAIN=/\b(starbucks|dutch bros|mcdonald|burger king|wendy'?s|subway|taco bell|taco john|pizza hut|domino'?s|papa john|little caesar|kfc|arby'?s|dairy queen|sonic drive|jack in the box|carl'?s jr|panda express|chipotle|jimmy john|jersey mike|five guys|culver'?s|chick-fil-a|applebee|denny'?s|ihop|village inn|perkins|olive garden|red lobster|outback|buffalo wild wings|hooters|texas roadhouse|golden corral|dunkin|tim hortons|caribou coffee|peet'?s|krispy kreme|baskin|a&w|hardee|panera|qdoba|firehouse subs|jamba|cold stone|wingstop|popeyes|zaxby|red robin|chili'?s|cracker barrel|bob evans|waffle house)/i;
 /* POI layers. pt = points from OpenStreetMap, trail = lines grouped by name. min = lowest zoom it loads at, tz = download tile zoom. */
 const LAYERS={
-  coffee:{nc:1,n:'Coffee shops',e:'☕',c:'#c98a4b',min:9,tz:9,fb:'Coffee shop',q:b=>`nwr["amenity"="cafe"]${NC}${b};nwr["shop"="coffee"]${NC}${b};`},
-  food:{nc:1,n:'Restaurants',e:'🍔',c:'#e5533d',min:9,tz:9,fb:'Restaurant',q:b=>`nwr["amenity"="restaurant"]${NC}${b};`},
-  bar:{nc:1,n:'Bars',e:'🍺',c:'#b05ce0',min:9,tz:9,fb:'Bar',q:b=>`nwr["amenity"~"^(bar|pub|biergarten)$"]${NC}${b};nwr["craft"="brewery"]${NC}${b};`},
-  camp:{n:'Campsites',e:'🏕️',c:'#6fbf4a',min:9,tz:9,fb:'Campsite',q:b=>`nwr["tourism"~"^(camp_site|caravan_site)$"]${b};`},
-  water:{n:'Water access',e:'🎣',c:'#3fa7e0',min:9,tz:9,fb:'Water access',q:b=>`nwr["leisure"~"^(slipway|fishing|swimming_area)$"]${b};nwr["waterway"="access_point"]${b};nwr["canoe"="put_in"]${b};nwr["natural"="beach"]${b};`},
-  mtb:{n:'MTB trails',e:'🚵',c:'#f0812a',min:13,tz:10,trail:1,q:b=>`way["highway"~"^(path|track|cycleway)$"]["name"]["mtb:scale"]${b};way["highway"="path"]["name"]["bicycle"="designated"]${b};`},
-  hike:{n:'Hiking trails',e:'🥾',c:'#1fb5a8',min:13,tz:10,trail:1,q:b=>`way["highway"~"^(path|footway)$"]["name"]["footway"!~"^(sidewalk|crossing)$"]["bicycle"!="designated"][!"mtb:scale"]${b};`},
+  coffee:{nc:1,n:'Coffee shops',e:'☕',c:'#c98a4b',min:9,tz:8,fb:'Coffee shop',q:b=>`nwr["amenity"="cafe"]${NC}${b};nwr["shop"="coffee"]${NC}${b};`},
+  food:{nc:1,n:'Restaurants',e:'🍔',c:'#e5533d',min:9,tz:8,fb:'Restaurant',q:b=>`nwr["amenity"="restaurant"]${NC}${b};`},
+  bar:{nc:1,n:'Bars',e:'🍺',c:'#b05ce0',min:9,tz:8,fb:'Bar',q:b=>`nwr["amenity"~"^(bar|pub|biergarten)$"]${NC}${b};nwr["craft"="brewery"]${NC}${b};`},
+  camp:{n:'Campsites',e:'🏕️',c:'#6fbf4a',min:9,tz:8,fb:'Campsite',q:b=>`nwr["tourism"~"^(camp_site|caravan_site)$"]${b};`},
+  water:{n:'Water access',e:'🎣',c:'#3fa7e0',min:9,tz:8,fb:'Water access',q:b=>`nwr["leisure"~"^(slipway|fishing|swimming_area)$"]${b};nwr["waterway"="access_point"]${b};nwr["canoe"="put_in"]${b};nwr["natural"="beach"]${b};`},
+  mtb:{n:'MTB trails',e:'🚵',c:'#f0812a',min:13,tz:9,trail:1,q:b=>`way["highway"~"^(path|track|cycleway)$"]["name"]["mtb:scale"]${b};way["highway"="path"]["name"]["bicycle"="designated"]${b};`},
+  hike:{n:'Hiking trails',e:'🥾',c:'#1fb5a8',min:13,tz:9,trail:1,q:b=>`way["highway"~"^(path|footway)$"]["name"]["footway"!~"^(sidewalk|crossing)$"]["bicycle"!="designated"][!"mtb:scale"]${b};`},
   mine:{n:'My places',e:'⭐',c:'#f2d13a',min:0,tz:0,local:1}
 };
 const MIG={food:'food',camp:'camp',trail:'hike',water:'water'};
@@ -160,7 +160,7 @@ const IDX={};Object.keys(LAYERS).forEach(k=>IDX[k]=new Map());
 try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j){S={...S,...j.s};(j.rev||[]).forEach(n=>rev.add(n))}}catch(e){}
 S.pois=(S.pois||[]).map(p=>({...p,cu:1,layer:p.layer||MIG[p.cat]||'mine'}));
 S.meta=S.meta||{};
-if(S.dlv!==5){S.dl={};S.dlv=5}   /* data format changed, so the county needs one fresh download */
+if(S.dlv!==6){S.dl={};S.dlv=6}   /* data format changed, so the county needs one fresh download */
 S.set={...SET_DEF,...(S.set||{})};brush=S.set.brush;
 let st;
 function save(){clearTimeout(st);st=setTimeout(()=>{
@@ -280,7 +280,7 @@ async function overpass(q){
 }
 function buildQ(k,t){
   const d=LAYERS[k];
-  return d.trail?`[out:json][timeout:90];(${d.q(bboxStr(t))});out geom tags;`:`[out:json][timeout:60];(${d.q(bboxStr(t))});out center tags;`;
+  return d.trail?`[out:json][timeout:180];(${d.q(bboxStr(t))});out geom tags;`:`[out:json][timeout:60];(${d.q(bboxStr(t))});out center tags;`;
 }
 const r5=v=>+(+v).toFixed(5);
 const dm=(a,b)=>Math.hypot((b[0]-a[0])*110540,(b[1]-a[1])*111320*Math.cos(a[0]*Math.PI/180));
@@ -357,10 +357,10 @@ function setDl(m){dlMsg=m;const el=$('#dl');if(el)el.textContent=m}
 async function fetchTile(t,force){
   for(let a=0;a<5;a++){
     try{
-      if(!force){const c=await idb('get',t.key);if(c&&c.recs){addRecs(t.layer,c.recs);done.add(t.key);return true}}
+      {const c=await idb('get',t.key);if(c&&c.recs&&(!force||Date.now()-(c.t||0)<30*864e5)){addRecs(t.layer,c.recs);done.add(t.key);return true}}
       const recs=norm(t.layer,await overpass(buildQ(t.layer,tileBox(t.tx,t.ty,t.tz))));
       await idb('put',t.key,{t:Date.now(),recs});addRecs(t.layer,recs);done.add(t.key);
-      await sleep(1200);return true;
+      await sleep(800);return true;
     }catch(e){
       if(dlJob&&dlJob.stop)return false;
       const w=(e.busy?15000:3000)*(a+1);
