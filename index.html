@@ -45,8 +45,13 @@ p{margin:14px 0 4px}
 .li b{font-weight:600;display:block}
 .li small{margin:0;font-size:12px}
 .li em{font-style:normal;font-weight:600;background:#fff;color:#111;border-radius:10px;padding:1px 8px;font-size:13px}
-#browse{position:absolute;inset:0;z-index:900;background:var(--bg);overflow:auto;padding:10px 12px 16px;display:none;-webkit-overflow-scrolling:touch}
+#browse,#settings{position:absolute;inset:0;z-index:900;background:var(--bg);overflow:auto;padding:10px 12px 16px;display:none;-webkit-overflow-scrolling:touch}
 #browse input{margin-top:0}
+#tools{position:absolute;top:10px;right:10px;z-index:800;display:flex;flex-direction:column;gap:8px}
+#tools button{width:48px;height:48px;border-radius:12px;border:1px solid var(--ln);background:var(--pn);color:var(--ink);font:inherit;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+#tools button span{font-size:19px;line-height:1}
+#tools button small{font-size:9px;margin:0;opacity:.85;line-height:1}
+#tools button.on{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac)}
 .pin{width:30px;height:30px;border-radius:50%;background:#141a17;border:3px solid var(--c);display:flex;align-items:center;justify-content:center;font-size:15px;position:relative}
 .pin.v{background:var(--c)}
 .pin .ck{position:absolute;top:-8px;right:-8px;width:16px;height:16px;border-radius:50%;background:#2fc85a;color:#fff;font:700 10px/16px sans-serif;text-align:center;font-style:normal;border:1px solid #fff}
@@ -57,15 +62,20 @@ p{margin:14px 0 4px}
 </style></head>
 <body>
 <header id="hud"><span id="st"></span><span id="hint"></span></header>
-<main id="stage"><div id="map"></div><section id="browse"></section><section id="sheet"></section></main>
+<main id="stage"><div id="map"></div><aside id="tools">
+<button data-a="mode" data-m="reveal"><span>🌫️</span><small>Reveal</small></button>
+<button data-a="mode" data-m="poi"><span>➕</span><small>Add</small></button>
+<button data-a="places"><span>🧭</span><small>Layers</small></button>
+<button data-a="style"><span>🎨</span><small>Style</small></button>
+<button data-a="sortmap"><span>↕️</span><small>Sort</small></button>
+<button data-a="gohome"><span>🏠</span><small>Home</small></button>
+<button data-a="loc" id="loc"><span>◎</span><small>GPS</small></button>
+</aside>
+<section id="browse"></section><section id="settings"></section><section id="sheet"></section></main>
 <nav id="bar">
-<button data-a="mode" data-m="pan" class="on"><b>✋</b>Explore</button>
-<button data-a="mode" data-m="reveal"><b>🌫️</b>Reveal</button>
-<button data-a="mode" data-m="poi"><b>➕</b>Add</button>
-<button data-a="places"><b>🧭</b>Layers</button>
-<button data-a="browse" id="bbtn"><b>📖</b>Browse</button>
-<button data-a="menu"><b>🗺️</b>Map</button>
-<button data-a="loc" id="loc"><b>◎</b>GPS</button>
+<button data-a="tab" data-t="explore" class="on"><b>🗺️</b>Explore</button>
+<button data-a="tab" data-t="browse"><b>📖</b>Browse</button>
+<button data-a="tab" data-t="settings"><b>⚙️</b>Settings</button>
 </nav>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -133,7 +143,8 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const SM=L.Projection.SphericalMercator;
 
-let S={pois:[],meta:{},view:null,base:'streets',lands:true,hideFog:false,dl:{},home:{lat:48.213289,lon:-114.369776,addr:'117 Cyclone Dr, Kalispell, MT'}}, rev=new Set();
+const SET_DEF={units:'mi',gpsR:150,brush:400,fog:'normal',shade:'normal',labels:14,hideVisited:false,wake:false,start:'last'};
+let S={pois:[],meta:{},set:{},view:null,base:'streets',lands:true,hideFog:false,dl:{},home:{lat:48.213289,lon:-114.369776,addr:'117 Cyclone Dr, Kalispell, MT'}}, rev=new Set();
 let mode='pan',brush=400,pLayer='mine',gps=null,watch=null,gpsMarker=null,curId=null,settingHome=false,homeMarker=null,bq='',bStatus='all',bGroup=null,bSubs=new Set(),bCui=new Set(),bSort='name',bDist=0,bLimit=150,bFilt=false,pTog='mine';
 const TON={},CUI=new Set();   /* which buttons are on, and which cuisines. Never saved, so everything starts off. */
 const isOn=k=>Object.values(TOG).some(t=>t.src===k&&TON[t.id]);
@@ -149,6 +160,7 @@ try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j){S={...S,...j.s};
 S.pois=(S.pois||[]).map(p=>({...p,cu:1,layer:p.layer||MIG[p.cat]||'mine'}));
 S.meta=S.meta||{};
 if(S.dlv!==5){S.dl={};S.dlv=5}   /* data format changed, so the county needs one fresh download */
+S.set={...SET_DEF,...(S.set||{})};brush=S.set.brush;
 let st;
 function save(){clearTimeout(st);st=setTimeout(()=>{
   Object.keys(S.meta).forEach(k=>{const m=S.meta[k];if(!m.v&&!m.r&&!m.n&&!m.nm&&!m.w&&!m.del)delete S.meta[k]});
@@ -163,7 +175,7 @@ const idb=async(m,k,v)=>{const d=await DB;if(!d)return;return new Promise(r=>{tr
 
 /* map */
 const map=L.map('map',{zoomControl:false,zoomAnimation:false,minZoom:6,maxZoom:19,attributionControl:true})
-  .setView(S.view?[S.view.lat,S.view.lon]:[S.home.lat,S.home.lon],S.view?S.view.z:13);
+  .setView(S.view&&S.set.start!=='home'?[S.view.lat,S.view.lon]:[S.home.lat,S.home.lon],S.view&&S.set.start!=='home'?S.view.z:13);
 map.attributionControl.setPrefix(false);
 map.createPane('fog').style.zIndex=350;
 map.createPane('land').style.zIndex=360;
@@ -190,7 +202,7 @@ function drawFog(){
   if(fogCanvas.width!==Math.round(s.x*d)||fogCanvas.height!==Math.round(s.y*d)){fogCanvas.width=Math.round(s.x*d);fogCanvas.height=Math.round(s.y*d);fogCanvas.style.width=s.x+'px';fogCanvas.style.height=s.y+'px'}
   L.DomUtil.setPosition(fogCanvas,map.containerPointToLayerPoint([0,0]));
   fx.setTransform(1,0,0,1,0,0);fx.clearRect(0,0,fogCanvas.width,fogCanvas.height);
-  fx.globalCompositeOperation='source-over';fx.fillStyle='rgba(10,14,18,.88)';fx.fillRect(0,0,fogCanvas.width,fogCanvas.height);
+  fx.globalCompositeOperation='source-over';fx.fillStyle='rgba(10,14,18,'+({light:.7,normal:.88,dark:.96}[S.set.fog]||.88)+')';fx.fillRect(0,0,fogCanvas.width,fogCanvas.height);
   fx.globalCompositeOperation='destination-out';fx.fillStyle='#000';
   const sc=256*Math.pow(2,map.getZoom())/40075016.68,c=SM.project(map.getCenter());
   const hw=s.x/2/sc+CELL,hh=s.y/2/sc+CELL,r=Math.max(CELL*sc*.75*d,1.2*d);
@@ -236,7 +248,7 @@ async function loadLand(){
     if(id!==landReq)return;
     clearLand();
     landLayer=L.geoJSON(j,{pane:'land',renderer:landSvg,
-      style:{color:'#8dffa8',weight:1.2,fillColor:'#2fc85a',fillOpacity:.45},
+      style:{color:'#8dffa8',weight:1.2,fillColor:'#2fc85a',fillOpacity:({light:.25,normal:.45,strong:.65}[S.set.shade]||.45)},
       onEachFeature:(f,l)=>l.on('click',e=>{
         if(mode!=='pan'||hitAt(e.containerPoint))return;
         const p=f.properties||{},n=p.Unit_Nm||p.unit_nm||p.Mang_Name||p.mang_name||'Public land';
@@ -383,7 +395,7 @@ async function downloadAll(force){
   save();
   dlNote=stopped?'Stopped. Run it again to continue. Finished areas are kept.':bad?bad+' areas failed. Run it again to retry them.':'Downloaded. Places load instantly, even offline.';
   dlJob=null;
-  if($('#dl'))placesSheet();
+  if($('#dl'))renderSettings();
   refresh();
 }
 function dlBlock(){
@@ -448,6 +460,7 @@ function refresh(){
     for(const raw of list){
       const o=eff(raw);if(o.del)continue;
       const tg=tOf(o);if(!TON[tg.id])continue;
+      if(S.set.hideVisited&&o.v)continue;
       if(k==='food'&&CUI.size&&!CUI.has(o.cz||'Other'))continue;
       if(d.trail){
         if(raw.len!=null&&raw.len<MIN_TRAIL&&!(o.v||o.w||o.r))continue;
@@ -479,7 +492,7 @@ function drawIcon(p){
   px.font='14px sans-serif';px.fillStyle='#fff';px.fillText(d.e,x,y+1);
   if(o.v)badge(x+10,y-10,'#2fc85a','✓');else if(o.w)badge(x-10,y-10,'#2f7bff','★');
   if(o.r){const t=String(o.r),w=t.length>1?22:17;pill(x+10,y+11,w,15);px.fillStyle='#fff';px.fill();px.lineWidth=1.5;px.strokeStyle=d.c;px.stroke();px.font='700 10px sans-serif';px.fillStyle='#111';px.fillText(t,x+10,y+11.5)}
-  if(map.getZoom()>=14){px.font='600 11px Oswald,sans-serif';px.lineWidth=3;px.strokeStyle='#000';px.strokeText(o.name,x,y+25);px.fillStyle='#fff';px.fillText(o.name,x,y+25)}
+  if(S.set.labels&&map.getZoom()>=S.set.labels){px.font='600 11px Oswald,sans-serif';px.lineWidth=3;px.strokeStyle='#000';px.strokeText(o.name,x,y+25);px.fillStyle='#fff';px.fillText(o.name,x,y+25)}
 }
 function drawCluster(g){
   let cx=0,cy=0;g.forEach(p=>{cx+=p.x;cy+=p.y});cx/=g.length;cy/=g.length;
@@ -576,7 +589,7 @@ function cuisineCounts(){const m={};for(const o of IDX.food.values()){const c=o.
 function cuiChips(a,sel){const cu=cuisineCounts();return CUI_ORDER.filter(c=>cu[c]).map(c=>`<button class="c${sel.has(c)?' on':''}" data-a="${a}" data-c="${esc(c)}" style="font-size:13px">${esc(c)} ${cu[c]}</button>`).join('')}
 function placesSheet(){
   sheet(`<b>Layers</b><small>Every layer starts off. Places come from OpenStreetMap, so add or edit anything that’s missing.</small>
-  ${dlBlock()}
+  ${Object.keys(LAYERS).filter(k=>!LAYERS[k].local).every(k=>S.dl[k])?'':'<small>Places load slowly until you download county data in Settings.</small>'}
   ${GROUPS.map(g=>`<p style="margin:14px 0 2px"><b>${g.e} ${g.n}</b><small id="gs-${g.id}" style="display:inline;margin-left:8px"></small></p>
   <div class="ch">${g.t.map(t=>`<button class="c${TON[t.id]?' on':''}" data-a="tog" data-id="${t.id}" style="font-size:14px">${t.e} ${t.n}</button>`).join('')}</div>
   ${g.id==='food'&&TON.rest?(IDX.food.size?`<small>Cuisine. Pick none to show all.</small><div class="ch">${cuiChips('cui',CUI)}</div>`:'<small>Cuisines appear once restaurants finish loading.</small>'):''}`).join('')}`);
@@ -584,9 +597,23 @@ function placesSheet(){
 }
 function syncBtns(r){$('#vbtn').classList.toggle('on',!!r.v);$('#wbtn').classList.toggle('on',!!r.w)}
 function distMi(o){const a=gps||S.home;return Math.hypot((o.lat-a.lat)*110.54,(o.lon-a.lon)*111.32*Math.cos(a.lat*Math.PI/180))*.6214}
-const browseOpen=()=>$('#browse').style.display==='block';
-function markBar(){document.querySelectorAll('#bar [data-m]').forEach(b=>b.classList.toggle('on',!browseOpen()&&b.dataset.m===mode));$('#bbtn').classList.toggle('on',browseOpen())}
-function hideBrowse(){$('#browse').style.display='none';markBar()}
+const fmtD=(mi,d=1)=>S.set.units==='km'?(mi*1.609).toFixed(d)+' km':mi.toFixed(d)+' mi';
+let curTab='explore';
+const browseOpen=()=>curTab==='browse';
+function markBar(){
+  document.querySelectorAll('#bar [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===curTab));
+  document.querySelectorAll('#tools [data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===mode));
+}
+function showTab(t){
+  curTab=t;curId=null;
+  $('#browse').style.display=t==='browse'?'block':'none';
+  $('#settings').style.display=t==='settings'?'block':'none';
+  $('#tools').style.display=t==='explore'?'flex':'none';
+  sheet('');markBar();
+  if(t==='explore'){say(HINTS[mode]);setTimeout(()=>map.invalidateSize(),0)}
+  if(t==='browse'){renderBrowse();Promise.all(Object.keys(LAYERS).filter(k=>!LAYERS[k].local).map(loadCached)).then(()=>{if(browseOpen())renderBrowse()})}
+  if(t==='settings')renderSettings();
+}
 function allItems(){
   const m=new Map();
   for(const k in IDX)for(const raw of IDX[k].values()){const o=eff(raw);if(!o.del)m.set(o.id,o)}
@@ -630,7 +657,7 @@ function renderBrowse(){
   ${bFilt?`<div class="ch">${bchip(!bGroup,'bgr','data-k=""','All types')}${GROUPS.map(g=>bchip(bGroup===g.id,'bgr','data-k="'+g.id+'"',g.e+' '+g.n)).join('')}</div>
   ${grp&&grp.t.length>1?`<div class="ch">${grp.t.map(t=>bchip(bSubs.has(t.id),'bsub','data-id="'+t.id+'"',t.e+' '+t.n)).join('')}</div>`:''}
   ${bGroup==='food'?`<div class="ch">${cuiChips('bcui',bCui)||'<small>Cuisines appear once restaurants are downloaded.</small>'}</div>`:''}
-  <div class="ch">${[[0,'Any distance'],[5,'Within 5 mi'],[15,'Within 15 mi'],[30,'Within 30 mi']].map(([m,l])=>bchip(bDist===m,'bdist','data-m="'+m+'"',l)).join('')}</div>`:''}
+  <div class="ch">${[0,5,15,30].map(m=>bchip(bDist===m,'bdist','data-m="'+m+'"',m?'Within '+fmtD(m,0):'Any distance')).join('')}</div>`:''}
   <div id="blist"></div>`;
   renderList();
 }
@@ -643,7 +670,7 @@ function renderList(){
   el.innerHTML=show.map(o=>{
     const t=tOf(o),bits=[t.n];
     if(o.layer==='food'&&o.cz)bits.push(o.cz);
-    bits.push(distMi(o).toFixed(1)+' mi');
+    bits.push(fmtD(distMi(o)));
     if(o.v&&o.vd)bits.push(new Date(o.vd).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}));
     const right=o.r?`<em>${o.r}</em>`:o.v?'<em style="background:#2fc85a;color:#fff">✓</em>':o.w?'<em style="background:#2f7bff;color:#fff">★</em>':'<i></i>';
     return `<button class="li" data-a="bopen" data-id="${esc(o.id)}"><span>${t.e}</span><div><b>${esc(o.name)}</b><small>${esc(bits.join(' · '))}</small></div>${right}</button>`;
@@ -659,20 +686,67 @@ function drawHome(){
 }
 function setHome(lat,lon){S.home={lat,lon,addr:'Moved by you'};settingHome=false;save();drawHome();say('Home moved')}
 function revealSheet(){sheet(`<b>Brush size</b><div class="ch">${[150,400,1000].map(m=>`<button class="c${m===brush?' on':''}" data-a="br" data-m="${m}">${m<1000?m+' m':'1 km'}</button>`).join('')}</div>`)}
-function menu(){
-  const hidden=Object.keys(S.meta).filter(k=>S.meta[k].del).length;
+function styleSheet(){
   sheet(`<b>Map style</b><div class="ch">${Object.keys(BASES).map(k=>`<button class="c${S.base===k?' on':''}" data-a="base" data-k="${k}">${BASES[k].name}</button>`).join('')}</div>
   <div class="ch"><button class="c${S.lands?' on':''}" data-a="lands">Public lands</button></div>
   <small>Public lands show from zoom 8 and closer, from USGS PAD-US data.</small>
-  <p><b>Home</b></p><div class="row"><button class="g" data-a="gohome">Go home</button><button class="g" data-a="sethome">Move home</button></div>
-  <p><b>Places</b></p><div class="ch"><button class="c${S.hideFog?' on':''}" data-a="hidefog">Hide places in fog</button></div>
-  ${hidden?`<div class="row"><button class="g" data-a="restore">Restore ${hidden} deleted</button></div>`:''}
+  <div class="row"><button class="g" data-a="close">Close</button></div>`);
+}
+let xSort='near';
+const XSORT={near:'Nearest',rating:'Top rated',low:'Lowest rated',name:'A–Z',unv:'Unvisited first'};
+function sortSheet(){
+  const bd=map.getBounds(),c=map.getCenter(),nm=o=>(o.name||'').toLowerCase();
+  const dc=o=>Math.hypot((o.lat-c.lat)*110.54,(o.lon-c.lng)*111.32*Math.cos(c.lat*Math.PI/180))*.6214;
+  const cmp={
+    near:(a,b)=>dc(a)-dc(b),
+    rating:(a,b)=>(b.r||0)-(a.r||0)||dc(a)-dc(b),
+    low:(a,b)=>(a.r||99)-(b.r||99)||dc(a)-dc(b),
+    name:(a,b)=>nm(a).localeCompare(nm(b)),
+    unv:(a,b)=>(a.v?1:0)-(b.v?1:0)||dc(a)-dc(b)
+  }[xSort];
+  const list=vis.filter(o=>bd.contains([o.lat,o.lon])).sort(cmp),show=list.slice(0,60);
+  sheet(`<b>On this map</b>
+  <div class="ch">${Object.keys(XSORT).map(k=>bchip(xSort===k,'xsort','data-k="'+k+'"',XSORT[k])).join('')}</div>
+  <small>${list.length} ${list.length===1?'place':'places'} on screen. Distances are from the middle of the map.${list.length>show.length?' Showing the first 60. Zoom in to narrow it down.':''}</small>
+  ${show.map(o=>{const t=tOf({layer:o.k,sub:o.sub});return `<button class="li" data-a="xopen" data-id="${esc(o.id)}"><span>${t.e}</span><div><b>${esc(o.name)}</b><small>${esc(t.n+' · '+fmtD(dc(o)))}</small></div>${o.r?`<em>${o.r}</em>`:o.v?'<em style="background:#2fc85a;color:#fff">✓</em>':o.w?'<em style="background:#2f7bff;color:#fff">★</em>':'<i></i>'}</button>`}).join('')}
+  ${list.length?'':'<small style="margin-top:8px">Nothing on screen. Turn on a layer or move the map.</small>'}
+  <div class="row"><button class="g" data-a="close">Close</button></div>`);
+}
+let wl=null;
+async function wakeOn(){try{if(S.set.wake&&watch!=null&&navigator.wakeLock&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}}
+function wakeOff(){try{if(wl)wl.release()}catch(e){}wl=null}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wakeOn()});
+function applySet(k){
+  save();
+  if(k==='fog')drawFog();
+  else if(k==='shade'){clearLand();loadLand()}
+  else if(k==='brush')brush=S.set.brush;
+  else if(k==='labels'||k==='hideVisited')refresh();
+  else if(k==='wake'){if(S.set.wake)wakeOn();else wakeOff()}
+  else if(k==='units'&&browseOpen())renderBrowse();
+  renderSettings();
+}
+function renderSettings(){
+  const hidden=Object.keys(S.meta).filter(k=>S.meta[k].del).length;
+  const sc=(k,opts)=>`<div class="ch">${opts.map(([v,l])=>`<button class="c${String(S.set[k])===String(v)?' on':''}" data-a="set" data-k="${k}" data-v="${v}" style="font-size:13px">${l}</button>`).join('')}</div>`;
+  const tg=(on,a,k,l)=>`<button class="c${on?' on':''}" data-a="${a}" data-k="${k}" style="font-size:13px">${l}</button>`;
+  $('#settings').innerHTML=`<b style="font-size:18px">Settings</b>
+  <p><b>Place data</b></p>${dlBlock()}${hidden?`<div class="row"><button class="g" data-a="restore">Restore ${hidden} deleted ${hidden===1?'place':'places'}</button></div>`:''}
+  <p><b>Home</b></p><small>${esc(S.home.addr||'')}</small><div class="row"><button class="g" data-a="sethome">Move home on the map</button></div>
+  <p><b>Open the app on</b></p>${sc('start',[['last','Where I left off'],['home','Home']])}
+  <p><b>Distance units</b></p>${sc('units',[['mi','Miles'],['km','Kilometers']])}
+  <p><b>Fog darkness</b></p>${sc('fog',[['light','Light'],['normal','Normal'],['dark','Dark']])}
+  <p><b>GPS reveal radius</b></p><small>How much fog clears around you as you move.</small>${sc('gpsR',[[50,'50 m'],[150,'150 m'],[300,'300 m']])}
+  <p><b>Default brush size</b></p>${sc('brush',[[150,'150 m'],[400,'400 m'],[1000,'1 km']])}
+  <p><b>Place names on the map</b></p>${sc('labels',[[0,'Off'],[15,'Close up'],[14,'Zoomed in'],[13,'Wider']])}
+  <p><b>Public land shading</b></p>${sc('shade',[['light','Light'],['normal','Normal'],['strong','Strong']])}
+  <p><b>Declutter</b></p><div class="ch">${tg(S.set.hideVisited,'tset','hideVisited','Hide places I’ve visited')}${tg(S.hideFog,'hidefog','','Hide places in fog')}</div>
+  <p><b>GPS</b></p><div class="ch">${tg(S.set.wake,'tset','wake','Keep screen on while GPS is on')}</div><small>Screen lock stops location tracking in a web app, so this keeps the screen awake during a trip.</small>
   <p><b>Backup</b></p><div class="row"><button class="g" data-a="export">Export</button><button class="g" data-a="import">Import</button><button class="g" data-a="rf">Reset fog</button></div>
-  <textarea id="bk" rows="3" placeholder="Backup text appears here. Paste a backup here to import."></textarea>`);
+  <textarea id="bk" rows="3" placeholder="Backup text appears here. Paste a backup here to import."></textarea>`;
 }
 function setMode(m){
-  mode=m;settingHome=false;hideBrowse();
-  document.querySelectorAll('#bar [data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  mode=m;settingHome=false;markBar();
   say(HINTS[m]);
   if(m==='reveal'){map.dragging.disable();cont.style.touchAction='none';revealSheet()}
   else{map.dragging.enable();cont.style.touchAction='';sheet('')}
@@ -680,14 +754,16 @@ function setMode(m){
 
 /* actions */
 const act={
-  mode:d=>setMode(d.m),
+  mode:d=>setMode(mode===d.m?'pan':d.m),
   close:()=>{curId=null;sheet('');if(browseOpen())renderBrowse()},
-  menu:()=>{hideBrowse();menu()},
-  places:()=>{hideBrowse();placesSheet()},
-  browse:()=>{
-    sheet('');curId=null;$('#browse').style.display='block';markBar();renderBrowse();
-    Promise.all(Object.keys(LAYERS).filter(k=>!LAYERS[k].local).map(loadCached)).then(()=>{if(browseOpen())renderBrowse()});
-  },
+  tab:d=>showTab(d.t),
+  places:placesSheet,
+  style:styleSheet,
+  sortmap:sortSheet,
+  xsort:d=>{xSort=d.k;sortSheet()},
+  xopen:d=>{const o=find(d.id);if(!o)return;map.setView([o.lat,o.lon],Math.max(map.getZoom(),16));showPoi(d.id)},
+  set:d=>{S.set[d.k]=(d.v===''||isNaN(+d.v))?d.v:+d.v;applySet(d.k)},
+  tset:d=>{S.set[d.k]=!S.set[d.k];applySet(d.k)},
   bst:d=>{bStatus=d.k;bLimit=150;renderBrowse()},
   bgr:d=>{bGroup=d.k||null;bSubs.clear();bCui.clear();bLimit=150;renderBrowse()},
   bsub:d=>{if(bSubs.has(d.id))bSubs.delete(d.id);else bSubs.add(d.id);bLimit=150;renderBrowse()},
@@ -697,11 +773,11 @@ const act={
   bfilt:()=>{bFilt=!bFilt;renderBrowse()},
   bmore:()=>{bLimit+=150;renderList()},
   bopen:d=>showPoi(d.id),
-  onmap:()=>{const o=find(curId);if(!o)return;TON[tOf(o).id]=true;hideBrowse();map.setView([o.lat,o.lon],Math.max(map.getZoom(),15));ensure();refresh();showPoi(curId)},
+  onmap:()=>{const id=curId,o=find(id);if(!o)return;TON[tOf(o).id]=true;showTab('explore');map.setView([o.lat,o.lon],Math.max(map.getZoom(),15));ensure();refresh();showPoi(id)},
   tog:d=>{TON[d.id]=!TON[d.id];ensure();refresh();placesSheet()},
   cui:d=>{if(CUI.has(d.c))CUI.delete(d.c);else CUI.add(d.c);refresh();placesSheet()},
   gohome:()=>{sheet('');map.setView([S.home.lat,S.home.lon],15)},
-  sethome:()=>{sheet('');settingHome=true;say('Tap the map to place home')},
+  sethome:()=>{showTab('explore');settingHome=true;say('Tap the map to place home')},
   br:d=>{brush=+d.m;revealSheet()},
   pl:d=>{pTog=d.id;document.querySelectorAll('#sheet .c').forEach(b=>b.classList.toggle('on',b.dataset.id===d.id))},
   savepoi:d=>{
@@ -709,7 +785,7 @@ const act={
     S.pois.push({id:'u'+Date.now(),cu:1,name:($('#pn').value||'Untitled').trim(),layer:t.src,sub:t.sub,lat:+d.lat,lon:+d.lon,v:0});
     TON[t.id]=true;save();sheet('');refresh();ensure();
   },
-  dlall:()=>{dlNote='';downloadAll(Object.keys(S.dl).length>0&&Object.keys(LAYERS).filter(k=>!LAYERS[k].local).every(k=>S.dl[k]));placesSheet()},
+  dlall:()=>{dlNote='';downloadAll(Object.keys(S.dl).length>0&&Object.keys(LAYERS).filter(k=>!LAYERS[k].local).every(k=>S.dl[k]));renderSettings()},
   dlstop:()=>{if(dlJob)dlJob.stop=true},
   vis:()=>{const r=rec(curId);r.v=r.v?0:1;if(r.v){r.vd=Date.now();r.w=0}else r.vd=0;syncBtns(r);save();refreshSoon()},
   want:()=>{const r=rec(curId);r.w=r.w?0:1;if(r.w){r.v=0;r.vd=0}syncBtns(r);save();refreshSoon()},
@@ -719,31 +795,31 @@ const act={
     if(S.pois.some(p=>p.id===curId))S.pois=S.pois.filter(p=>p.id!==curId);else rec(curId).del=1;
     curId=null;save();sheet('');refresh();if(browseOpen())renderBrowse();
   },
-  restore:()=>{Object.keys(S.meta).forEach(k=>{delete S.meta[k].del});save();refresh();menu()},
-  hidefog:()=>{S.hideFog=!S.hideFog;trailPane();save();refresh();menu()},
-  base:d=>{setBase(d.k);save();menu()},
-  lands:()=>{S.lands=!S.lands;save();loadLand();menu()},
+  restore:()=>{Object.keys(S.meta).forEach(k=>{delete S.meta[k].del});save();refresh();renderSettings()},
+  hidefog:()=>{S.hideFog=!S.hideFog;trailPane();save();refresh();renderSettings()},
+  base:d=>{setBase(d.k);save();styleSheet()},
+  lands:()=>{S.lands=!S.lands;save();loadLand();styleSheet()},
   export:()=>{const t=JSON.stringify({s:S,rev:[...rev]});$('#bk').value=t;$('#bk').select();try{navigator.clipboard.writeText(t);say('Backup copied')}catch(e){say('Select all and copy the text')}},
   import:()=>{
     try{
       const j=JSON.parse($('#bk').value);
       const dl=S.dl,dlv=S.dlv;
-      S={...S,...j.s};S.dl=dl;S.dlv=dlv;rev=new Set(j.rev||[]);
+      S={...S,...j.s};S.dl=dl;S.dlv=dlv;S.set={...SET_DEF,...(S.set||{})};brush=S.set.brush;rev=new Set(j.rev||[]);
       S.pois=(S.pois||[]).map(p=>({...p,cu:1,layer:p.layer||MIG[p.cat]||'mine'}));S.meta=S.meta||{};
       save();setBase(S.base);trailPane();drawFog();loadLand();refresh();say('Backup imported');
     }catch(e){say('That isn’t a valid backup')}
   },
-  rf:(d,b)=>{if(b.dataset.s){rev.clear();save();drawFog();menu()}else{b.dataset.s=1;b.textContent='Tap again to erase'}},
+  rf:(d,b)=>{if(b.dataset.s){rev.clear();save();drawFog();renderSettings()}else{b.dataset.s=1;b.textContent='Tap again to erase'}},
   loc:()=>{
-    if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;gps=null;if(gpsMarker){map.removeLayer(gpsMarker);gpsMarker=null}$('#loc').classList.remove('on');say('GPS off');return}
+    if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;gps=null;wakeOff();if(gpsMarker){map.removeLayer(gpsMarker);gpsMarker=null}$('#loc').classList.remove('on');say('GPS off');return}
     if(!navigator.geolocation)return say('GPS isn’t available here');
     let first=1;$('#loc').classList.add('on');
     watch=navigator.geolocation.watchPosition(p=>{
       gps={lat:p.coords.latitude,lon:p.coords.longitude};
       if(!gpsMarker)gpsMarker=L.marker([gps.lat,gps.lon],{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[16,16],iconAnchor:[8,8]}),interactive:false,zIndexOffset:1000}).addTo(map);
       else gpsMarker.setLatLng([gps.lat,gps.lon]);
-      if(first){map.setView([gps.lat,gps.lon],Math.max(map.getZoom(),14));first=0}
-      reveal(gps.lat,gps.lon,150);
+      if(first){map.setView([gps.lat,gps.lon],Math.max(map.getZoom(),14));first=0;wakeOn()}
+      reveal(gps.lat,gps.lon,S.set.gpsR);
       save();refreshSoon();drawFog();
     },()=>{say('Location is blocked. Allow it in Settings.');watch=null;$('#loc').classList.remove('on')},{enableHighAccuracy:true});
   }
@@ -757,6 +833,6 @@ document.addEventListener('input',e=>{
 });
 
 /* start: every place layer is off, so nothing is drawn or downloaded until you turn one on */
-drawFog();loadLand();drawHome();refresh();say(HINTS.pan);
+drawFog();loadLand();drawHome();refresh();markBar();say(HINTS.pan);
 </script>
 </body></html>
