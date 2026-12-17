@@ -81,7 +81,8 @@ p{margin:14px 0 4px}
 <script>
 const CELL=60, KEY='flatheadFog2', COUNTY_KM2=13613;
 const LAND='https://services.arcgis.com/v01gqwM5QqNysAAi/ArcGIS/rest/services/Manager_Name_PADUS/FeatureServer/0/query';
-const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+let lastErr='';
 const HINTS={pan:'Drag to pan, pinch to zoom',reveal:'Drag to clear the fog',poi:'Tap the map to add a place'};
 
 /* Chains: OpenStreetMap tags most chains with a brand, so those are skipped in the query. The name list catches chains nobody tagged. */
@@ -264,10 +265,18 @@ const tileOf=(lat,lon,tz)=>{const n=Math.pow(2,tz),r=lat*Math.PI/180;return{x:Ma
 const tileBox=(x,y,tz)=>{const n=Math.pow(2,tz),f=t=>Math.atan(Math.sinh(Math.PI*(1-2*t/n)))*180/Math.PI;return{w:x/n*360-180,e:(x+1)/n*360-180,n:f(y),s:f(y+1)}};
 const bboxStr=t=>`(${t.s.toFixed(5)},${t.w.toFixed(5)},${t.n.toFixed(5)},${t.e.toFixed(5)})`;
 async function overpass(q){
+  let busy=false;
   for(const u of OVERPASS){
-    try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});if(r.ok){const j=await r.json();if(j.elements)return j}}catch(e){}
+    try{
+      const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
+      if(r.ok){
+        const j=await r.json();
+        if(j.elements&&!/runtime error|timed out|out of memory/i.test(j.remark||''))return j;
+        busy=true;lastErr='the server timed out';
+      }else{busy=busy||r.status===429||r.status===504;lastErr=r.status===429?'the server said too many requests':r.status===504?'the server was busy':'server error '+r.status}
+    }catch(e){lastErr='no connection to the server'}
   }
-  throw new Error('overpass');
+  const e=new Error('overpass');e.busy=busy;throw e;
 }
 function buildQ(k,t){
   const d=LAYERS[k];
@@ -346,13 +355,17 @@ let dlJob=null,dlMsg='',dlNote='';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function setDl(m){dlMsg=m;const el=$('#dl');if(el)el.textContent=m}
 async function fetchTile(t,force){
-  for(let a=0;a<3;a++){
+  for(let a=0;a<5;a++){
     try{
       if(!force){const c=await idb('get',t.key);if(c&&c.recs){addRecs(t.layer,c.recs);done.add(t.key);return true}}
       const recs=norm(t.layer,await overpass(buildQ(t.layer,tileBox(t.tx,t.ty,t.tz))));
       await idb('put',t.key,{t:Date.now(),recs});addRecs(t.layer,recs);done.add(t.key);
-      await sleep(500);return true;
-    }catch(e){await sleep(2000*(a+1))}
+      await sleep(1200);return true;
+    }catch(e){
+      if(dlJob&&dlJob.stop)return false;
+      const w=(e.busy?15000:3000)*(a+1);
+      for(let i=0;i<w/500&&!(dlJob&&dlJob.stop);i++){if(e.busy&&i%2===0)setDl(dlMsg.split(' · ')[0]+' · server busy, waiting '+Math.ceil((w-i*500)/1000)+' s');await sleep(500)}
+    }
   }
   return false;
 }
@@ -360,7 +373,7 @@ async function downloadAll(force){
   if(dlJob)return;
   dlJob={stop:false};holdScreen();
   try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
-  const ks=Object.keys(LAYERS).filter(k=>!LAYERS[k].local),tasks=[],failed={},total={};
+  lastErr='';const ks=Object.keys(LAYERS).filter(k=>!LAYERS[k].local).sort((a,b)=>(LAYERS[a].trail?1:0)-(LAYERS[b].trail?1:0)),tasks=[],failed={},total={};
   ks.forEach(k=>{const ts=countyTiles(k);total[k]=ts.length;ts.forEach(t=>tasks.push({...t,layer:k}))});
   const all=tasks.length;let n=0;
   setDl('Downloading 0 of '+all+' areas…');
@@ -371,12 +384,12 @@ async function downloadAll(force){
       n++;setDl('Downloading '+n+' of '+all+' areas…');
     }
   };
-  await Promise.all([worker(),worker()]);
+  await worker();
   dropScreen();
   const stopped=dlJob.stop,bad=Object.values(failed).reduce((a,b)=>a+b,0);
   if(!stopped)ks.forEach(k=>{if(!failed[k])S.dl[k]=Date.now()});
   save();
-  dlNote=stopped?'Stopped. Run it again to continue. Finished areas are kept.':bad?bad+' areas failed. Run it again to retry them.':'Downloaded. Places load instantly, even offline.';
+  dlNote=stopped?'Stopped. Run it again to continue. Finished areas are kept.':bad?bad+' areas failed'+(lastErr?' ('+lastErr+')':'')+'. Run it again to retry only those.':'Downloaded. Places load instantly, even offline.';
   dlJob=null;
   if($('#dl'))renderSettings();
   refresh();
