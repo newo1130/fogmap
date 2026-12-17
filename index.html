@@ -59,6 +59,8 @@ p{margin:14px 0 4px}
 .pin .nm{position:absolute;top:33px;left:50%;transform:translateX(-50%);white-space:nowrap;font:600 11px Oswald,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 3px #000;pointer-events:none}
 .me{width:16px;height:16px;border-radius:50%;background:#2f7bff;border:3px solid #fff;box-shadow:0 0 0 4px #2f7bff55}
 .leaflet-container{font-family:Oswald,sans-serif}
+.dp{width:26px;height:26px;border-radius:50%;background:#c06cf2;color:#fff;border:2.5px solid #fff;font:700 13px sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px #0008}
+.dp.s{background:#3fbf5a}.dp.e{background:#e5533d}
 .ck{width:20px;height:20px;border:2px solid #6b7a70;border-radius:5px;display:inline-block}
 .ck.on{background:var(--ac);border-color:var(--ac)}
 .ck.on::after{content:'\2713';color:#111;display:block;text-align:center;font-size:14px;line-height:16px;font-weight:700}
@@ -103,7 +105,7 @@ const CELL=60, KEY='flatheadFog2', COUNTY_KM2=13613;
 const LAND='https://services.arcgis.com/v01gqwM5QqNysAAi/ArcGIS/rest/services/Manager_Name_PADUS/FeatureServer/0/query';
 const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 let lastErr='';
-const HINTS={pan:'Flathead County',reveal:'Drag to clear the fog',poi:'Tap the map to add a place'};
+const HINTS={pan:'Flathead County',reveal:'Drag to clear the fog',poi:'Tap the map to add a place',drive:'Tap the map to add drive points'};
 
 /* Chains: OpenStreetMap tags most chains with a brand, so those are skipped in the query. The name list catches chains nobody tagged. */
 /* Downloads stay inside Flathead County (a slightly generous box around it) and very short trails are hidden. */
@@ -118,8 +120,9 @@ const LAYERS={
   bar:{nc:1,n:'Bars',c:'#b05ce0',min:9,tz:8,fb:'Bar',q:b=>`nwr["amenity"~"^(bar|pub|biergarten)$"]${NC}${b};nwr["craft"="brewery"]${NC}${b};`},
   camp:{n:'Campsites',c:'#6fbf4a',min:9,tz:8,fb:'Campsite',q:b=>`nwr["tourism"~"^(camp_site|caravan_site)$"]${b};`},
   water:{n:'Water access',c:'#3fa7e0',min:9,tz:8,fb:'Water access',q:b=>`nwr["leisure"~"^(slipway|fishing|swimming_area)$"]${b};nwr["waterway"="access_point"]${b};nwr["canoe"="put_in"]${b};nwr["natural"="beach"]${b};`},
-  mtb:{n:'MTB trails',c:'#f0812a',min:13,tz:9,trail:1,q:b=>`way["highway"~"^(path|track|cycleway)$"]["name"]["mtb:scale"]${b};way["highway"="path"]["name"]["bicycle"="designated"]${b};`},
-  hike:{n:'Hiking trails',c:'#1fb5a8',min:13,tz:9,trail:1,q:b=>`way["highway"~"^(path|footway)$"]["name"]["footway"!~"^(sidewalk|crossing)$"]["bicycle"!="designated"][!"mtb:scale"]${b};`},
+  mtb:{n:'MTB trails',c:'#f0812a',min:9,lmin:13,tz:9,trail:1,q:b=>`way["highway"~"^(path|track|cycleway)$"]["name"]["mtb:scale"]${b};way["highway"="path"]["name"]["bicycle"="designated"]${b};`},
+  hike:{n:'Hiking trails',c:'#1fb5a8',min:9,lmin:13,tz:9,trail:1,q:b=>`way["highway"~"^(path|footway)$"]["name"]["footway"!~"^(sidewalk|crossing)$"]["bicycle"!="designated"][!"mtb:scale"]${b};`},
+  drive:{n:'Scenic drives',c:'#c06cf2',min:8,tz:0,local:1,fb:'Scenic drive'},
   mine:{n:'My places',c:'#f2d13a',min:0,tz:0,local:1}
 };
 const MIG={food:'food',camp:'camp',trail:'hike',water:'water'};
@@ -140,6 +143,7 @@ const GROUPS=[
   {id:'trails',n:'Trails',e:'hike',t:[
     {id:'hike',n:'Hiking',e:'hike',c:'#1fb5a8',src:'hike'},
     {id:'mtb',n:'Mountain biking',e:'mtb',c:'#f0812a',src:'mtb'}]},
+  {id:'drives',n:'Scenic drives',e:'drive',t:[{id:'drive',n:'Scenic drives',e:'drive',c:'#c06cf2',src:'drive'}]},
   {id:'mine',n:'My places',e:'mine',t:[{id:'mine',n:'My places',e:'mine',c:'#f2d13a',src:'mine'}]}
 ];
 const TOG={};GROUPS.forEach(g=>g.t.forEach(t=>{t.g=g.id;TOG[t.id]=t}));
@@ -158,6 +162,7 @@ const IC={
   hike:'M2.5 19.5L9 8l4 7 2.5-4 6 8.5z',
   mtb:_C(6,16,3.5)+' '+_C(18,16,3.5)+' M6 16l4-7h5.5l2.5 7 M10 9l3 7 M9 6h3',
   mine:'M12 3l2.6 5.6 6 .7-4.5 4.1 1.3 6L12 16.5 6.6 19.4l1.3-6L3.4 9.3l6-.7z',
+  drive:'M8 21L10.5 3 M16 21L13.5 3 M12 5.5v2.5 M12 11v2.5 M12 16.5V19',
   drop:'M12 3.5c4 4.5 6 7.5 6 10.5a6 6 0 0 1-12 0c0-3 2-6 6-10.5z',
   fog:'M7 18.5a4.5 4.5 0 0 1-.8-8.9 6 6 0 0 1 11.5 1.4 3.8 3.8 0 0 1-.7 7.5z',
   add:'M12 5v14 M5 12h14',
@@ -328,7 +333,8 @@ function cellInCounty(key){
 function drawCounty(){
   if(countyLine){map.removeLayer(countyLine);countyLine=null}
   if(!COUNTY_LINES||S.outline===false)return;
-  countyLine=L.polyline(COUNTY_LINES,{pane:'land',renderer:landSvg,color:'#ffb020',weight:2.5,opacity:.95,dashArray:'10 6',interactive:false}).addTo(map);
+  try{countyLine=L.polyline(COUNTY_LINES,{pane:'land',renderer:landSvg,color:'#ffb020',weight:3,opacity:1,dashArray:'10 6',interactive:false}).addTo(map)}
+  catch(e){cntyMsg='Couldn’t draw the county outline: '+e.message}
 }
 function setCounty(rings){
   COUNTY_LINES=rings;
@@ -337,19 +343,33 @@ function setCounty(rings){
   if(!COUNTY_PIP.length)COUNTY_PIP=null;
   inMemo.clear();statN=-1;drawCounty();stats();
 }
-async function loadCounty(){
-  try{const c=JSON.parse(localStorage.getItem('flCounty1')||'null');if(c&&c.length){setCounty(c);return}}catch(e){}
-  for(let a=0;a<3;a++){
+let cntyMsg='';
+const geoRings=g=>{const ps=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[],out=[];ps.forEach(p=>p.forEach(r=>out.push(r.map(c=>[c[1],c[0]]))));return out};
+const goodRings=rs=>{const all=[].concat(...rs);return all.length>20&&all.every(p=>p[0]>47.4&&p[0]<49.2&&p[1]>-115.3&&p[1]<-113)};
+async function countyFromCounty(){
+  const u='https://maps.flathead.mt.gov/server/rest/services/Hosted/Flathead_County_Boundary_Public_View/FeatureServer/0/query?'+new URLSearchParams({where:'1=1',outFields:'*',outSR:4326,maxAllowableOffset:.0005,geometryPrecision:5,f:'geojson'});
+  const j=await (await fetch(u)).json(),rs=[];
+  (j.features||[]).forEach(f=>{if(f.geometry)rs.push(...geoRings(f.geometry))});
+  return rs;
+}
+async function countyFromOsm(){
+  const j=await overpass('[out:json][timeout:60];rel(1232199);out geom;'),rel=(j.elements||[])[0];
+  const ways=((rel&&rel.members)||[]).filter(m=>m.type==='way'&&m.role==='outer'&&m.geometry).map(m=>m.geometry.map(p=>[p.lat,p.lon]));
+  return joinWays(ways);
+}
+async function loadCounty(retry){
+  if(!retry){try{const c=JSON.parse(localStorage.getItem('flCounty2')||'null');if(c&&c.length&&goodRings(c)){setCounty(c);return}}catch(e){}}
+  cntyMsg='Downloading the county outline…';
+  const why=[];
+  for(const [nm,fn] of [['county server',countyFromCounty],['OpenStreetMap',countyFromOsm]]){
     try{
-      const j=await overpass('[out:json][timeout:60];rel(1232199);out geom;');
-      const rel=(j.elements||[])[0];
-      const ways=((rel&&rel.members)||[]).filter(m=>m.type==='way'&&m.role==='outer'&&m.geometry).map(m=>m.geometry.map(p=>[p.lat,p.lon]));
-      const rings=joinWays(ways).map(simpRing),all=[].concat(...rings);
-      const ok=all.length>20&&all.every(p=>p[0]>47.4&&p[0]<49.2&&p[1]>-115.3&&p[1]<-113);
-      if(ok){try{localStorage.setItem('flCounty1',JSON.stringify(rings))}catch(e){}setCounty(rings);return}
-    }catch(e){}
-    await sleep(5000);
+      const rings=(await fn()).map(simpRing);
+      if(goodRings(rings)){try{localStorage.setItem('flCounty2',JSON.stringify(rings))}catch(e){}cntyMsg='';setCounty(rings);if($('#sheet').dataset.k==='style')styleSheet();return}
+      why.push(nm+': unexpected data');
+    }catch(e){why.push(nm+': '+(lastErr||e.message||'failed'))}
   }
+  cntyMsg='Couldn’t download the county outline ('+why.join('; ')+').';
+  if($('#sheet').dataset.k==='style')styleSheet();
 }
 function totalPlaces(){
   let t=S.pois.length,rd;try{rd=ready}catch(e){rd={}}
@@ -589,7 +609,7 @@ function ghostFrom(prev){
   clearTimeout(ghostT);ghostT=setTimeout(()=>{ghost.style.display='none'},380);
 }
 const px=pinCanvas.getContext('2d');
-let vis=[],hits=[];
+let vis=[],hits=[];const lineBB=new WeakMap();
 let rt;const refreshSoon=()=>{clearTimeout(rt);rt=setTimeout(refresh,120)};
 function refresh(){
   lineLayer.clearLayers();vis=[];
@@ -605,9 +625,14 @@ function refresh(){
       const tg=tOf(o);if(!TON[tg.id])continue;
       if(S.set.hideVisited&&o.v)continue;
       if(k==='food'&&CUI.size&&!CUI.has(o.cz||'Other'))continue;
+      if(k==='drive'&&o.line&&o.line.length>1){
+        let bb=lineBB.get(o);if(!bb){bb=[1e9,1e9,-1e9,-1e9];o.line.forEach(p=>{bb[0]=Math.min(bb[0],p[0]);bb[1]=Math.min(bb[1],p[1]);bb[2]=Math.max(bb[2],p[0]);bb[3]=Math.max(bb[3],p[1])});lineBB.set(o,bb)}
+        if(!(bb[0]>lb.getNorth()||bb[2]<lb.getSouth()||bb[1]>lb.getEast()||bb[3]<lb.getWest()))
+          L.polyline(o.line,{pane:'trails',renderer:trailR,color:tg.c,weight:o.v?6:4.5,opacity:.9}).on('click',e=>{if(mode!=='pan'||hitAt(e.containerPoint))return;L.DomEvent.stopPropagation(e);showPoi(o.id)}).addTo(lineLayer);
+      }
       if(d.trail){
         if(raw.len!=null&&raw.len<MIN_TRAIL&&!(o.v||o.w||o.r))continue;
-        if(raw.segs){
+        if(raw.segs&&z>=d.lmin){
           for(const sg of raw.segs.values()){
             if(segs>=500)break;
             if(sg.bb[0]>lb.getNorth()||sg.bb[2]<lb.getSouth()||sg.bb[1]>lb.getEast()||sg.bb[3]<lb.getWest())continue;
@@ -691,7 +716,7 @@ function updStatus(){
     const el=$('#gs-'+g.id);if(!el)return;
     const srcs=[...new Set(g.t.filter(t=>TON[t.id]).map(t=>t.src))];
     if(!srcs.length){el.textContent='';return}
-    if(g.id==='mine'){el.textContent=(counts.mine||0)+' nearby';return}
+    if(g.id==='mine'||g.id==='drives'){el.textContent=(counts[srcs[0]]||0)+' nearby';return}
     el.textContent=srcs.some(k=>!ready[k])?'Loading…':srcs.every(k=>!IDX[k].size)?'No places yet. Download them in Settings.':srcs.some(k=>z<LAYERS[k].min)?'Zoom in to show':srcs.reduce((a,k)=>a+(counts[k]||0),0)+' nearby';
   });
 }
@@ -699,6 +724,7 @@ function updStatus(){
 /* map taps */
 map.on('click',e=>{
   if(refId)return;
+  if(mode==='drive'){driveAdd(e.latlng);return}
   if(settingHome){setHome(e.latlng.lat,e.latlng.lng);return}
   if(mode!=='reveal'){const h=hitAt(e.containerPoint);if(h){if(h.id)showPoi(h.id);else map.fitBounds(L.latLngBounds(h.items.map(o=>[o.lat,o.lon])),{padding:[50,50],maxZoom:17});return}}
   if(mode==='poi')formPoi(e.latlng.lat.toFixed(6),e.latlng.lng.toFixed(6));
@@ -713,7 +739,10 @@ const endP=e=>{ptrs.delete(e.pointerId);if(painting&&!ptrs.size){painting=false;
 cont.addEventListener('pointerup',endP);cont.addEventListener('pointercancel',endP);
 
 /* sheets */
-const togChips=(sel,a)=>Object.values(TOG).map(t=>`<button class="c${t.id===sel?' on':''}" data-a="${a}" data-id="${t.id}" title="${esc(t.n)}">${ic(t.e,18,t.c)}</button>`).join('');
+const togChips=(sel,a)=>Object.values(TOG).filter(t=>t.id!=='drive').map(t=>`<button class="c${t.id===sel?' on':''}" data-a="${a}" data-id="${t.id}" title="${esc(t.n)}">${ic(t.e,18,t.c)}</button>`).join('');
+function addSheet(){
+  sheet(`<b>Add</b><small>Tap the map to add a place, or start a scenic drive.</small><div class="row"><button class="b" data-a="addd">${ic('drive',16)} Scenic drive</button><button class="g" data-a="close">Cancel</button></div>`);
+}
 function formPoi(lat,lon){
   pTog='mine';
   sheet(`<b>New place</b><input id="pn" placeholder="Name"><small>Type</small><div class="ch">${togChips('mine','pl')}</div><div class="row"><button class="b" data-a="savepoi" data-lat="${lat}" data-lon="${lon}">Save place</button><button class="g" data-a="close">Cancel</button></div>`);
@@ -721,6 +750,7 @@ function formPoi(lat,lon){
 function placeLabel(o){
   const t=tOf(o);
   if(o.layer==='mine'&&!o.sub)return 'My places';
+  if(o.layer==='drive')return 'Scenic drive'+(o.len?' · '+o.len.toFixed(1)+' mi':'');
   const g=GROUPS.find(x=>x.id===t.g);
   return g.n+' · '+t.n+(o.layer==='food'&&o.cz?' · '+o.cz:'');
 }
@@ -734,14 +764,96 @@ function showPoi(id){
   <p>Rating <small style="display:inline">(optional, tap again to clear)</small></p>
   <div class="ch" id="rts">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button class="c${o.r===n?' on':''}" data-a="rate" data-n="${n}">${n}</button>`).join('')}</div>
   <textarea id="pnt" rows="3" placeholder="Notes">${esc(o.n||'')}</textarea>
-  ${(LAYERS[o.layer]||{}).trail?'':'<div class="row"><button class="g" data-a="refine">Refine location</button></div>'}
-  <div class="row"><a class="b" href="https://maps.apple.com/?daddr=${o.lat},${o.lon}&dirflg=d" target="_blank" rel="noopener">Directions</a>${browseOpen()?'<button class="g" data-a="onmap">Show on map</button>':''}<button class="g" data-a="del">Delete</button><button class="g" data-a="close">Done</button></div>`);
+  ${o.layer==='drive'?'<div class="row"><button class="g" data-a="dedit">Edit route</button></div>':(LAYERS[o.layer]||{}).trail?'':'<div class="row"><button class="g" data-a="refine">Refine location</button></div>'}
+  <div class="row"><a class="b" href="${driveHref(o)}" target="_blank" rel="noopener">Directions</a>${browseOpen()?'<button class="g" data-a="onmap">Show on map</button>':''}<button class="g" data-a="del">Delete</button><button class="g" data-a="close">Done</button></div>`);
 }
+/* ---------- scenic drives: drop points, snap to roads ---------- */
+const ROUTERS=['https://router.project-osrm.org/route/v1/driving/','https://routing.openstreetmap.de/routed-car/route/v1/driving/'];
+let drv=null,drvT=0,drvSeq=0;
+function driveHref(o){
+  if(o.layer==='drive'&&o.wp&&o.wp.length>1){const w=o.wp.slice(0,15);return 'https://maps.apple.com/?saddr='+w[0][0]+','+w[0][1]+'&daddr='+w.slice(1).map(p=>p[0]+','+p[1]).join('+to:')+'&dirflg=d'}
+  return 'https://maps.apple.com/?daddr='+o.lat+','+o.lon+'&dirflg=d';
+}
+const dIcon=(i,n)=>L.divIcon({className:'',html:'<div class="dp'+(i===0?' s':i===n-1&&n>1?' e':'')+'">'+(i+1)+'</div>',iconSize:[26,26],iconAnchor:[13,13]});
+function dStat(msg){
+  const el=$('#dst');if(!el||!drv)return;
+  el.textContent=msg||(drv.pts.length+(drv.pts.length===1?' point':' points')+(drv.line?' · '+drv.len.toFixed(1)+' mi':'')+(drv.err?' · '+drv.err:''));
+}
+function drawDrv(){
+  if(!drv)return;
+  if(drv.poly){map.removeLayer(drv.poly);drv.poly=null}
+  if(drv.line&&drv.line.length>1)drv.poly=L.polyline(drv.line,{pane:'dline',renderer:drv.rend,color:'#c06cf2',weight:5,opacity:.95,interactive:false}).addTo(map);
+}
+function driveIcons(){drv.mk.forEach((m,i)=>m.setIcon(dIcon(i,drv.mk.length)))}
+function driveMk(i){
+  const m=L.marker(drv.pts[i],{pane:'refine',draggable:true,icon:dIcon(i,drv.pts.length)}).addTo(map);
+  m.on('dragend',()=>{const p=m.getLatLng(),k=drv.mk.indexOf(m);if(k<0)return;drv.pts[k]=[r5(p.lat),r5(p.lng)];driveRouteSoon()});
+  drv.mk[i]=m;
+}
+function driveSheet(){
+  refBusy=true;
+  sheet(`<b>${drv.id?'Edit scenic drive':'New scenic drive'}</b><small>Tap the map to drop the start, any stops along the way, and the end. Drag a point to move it. The route snaps to roads.</small>
+  <input id="dnm" placeholder="Name this drive" value="${esc(drv.name||'')}">
+  <small id="dst"></small>
+  <div class="row"><button class="b" data-a="dsave">Save drive</button><button class="g" data-a="dundo">Undo point</button><button class="g" data-a="dclr">Clear</button><button class="g" data-a="dcancel">Cancel</button></div>`);
+  refBusy=false;dStat();
+}
+function driveStart(o){
+  driveEnd();
+  if(!map.getPane('refine'))map.createPane('refine').style.zIndex=700;
+  if(!map.getPane('dline'))map.createPane('dline').style.zIndex=690;
+  drv={id:o?o.id:null,pts:o&&o.wp?o.wp.map(p=>p.slice()):[],name:o?o.name:'',line:o&&o.line?o.line:null,len:o&&o.len||0,mk:[],poly:null,err:'',rend:L.svg({pane:'dline'})};
+  drv.pts.forEach((p,i)=>driveMk(i));
+  drawDrv();driveSheet();
+  if(drv.line&&drv.line.length>1)map.fitBounds(L.latLngBounds(drv.line),{paddingBottomRight:[20,200],paddingTopLeft:[20,20]});
+}
+function driveEnd(){
+  clearTimeout(drvT);drvSeq++;
+  if(drv){drv.mk.forEach(m=>map.removeLayer(m));if(drv.poly)map.removeLayer(drv.poly)}
+  drv=null;
+}
+function driveAdd(ll){
+  if(!drv)return;
+  if(drv.pts.length>=25){say('That’s the most points a drive can have');return}
+  drv.pts.push([r5(ll.lat),r5(ll.lng)]);driveMk(drv.pts.length-1);driveIcons();driveRouteSoon();dStat();
+}
+const driveRouteSoon=()=>{clearTimeout(drvT);drvT=setTimeout(driveRoute,350)};
+async function driveRoute(){
+  if(!drv)return;
+  if(drv.pts.length<2){drv.line=null;drv.len=0;drv.err='';drawDrv();dStat();return}
+  const id=++drvSeq,path=drv.pts.map(p=>p[1]+','+p[0]).join(';');
+  dStat('Snapping to roads…');
+  for(const base of ROUTERS){
+    try{
+      const j=await (await fetch(base+path+'?overview=full&geometries=geojson&continue_straight=false')).json();
+      if(id!==drvSeq||!drv)return;
+      if(j.code==='Ok'&&j.routes&&j.routes[0]){
+        drv.line=j.routes[0].geometry.coordinates.map(c=>[c[1],c[0]]);
+        drv.len=j.routes[0].distance/1609.34;drv.err='';
+        (j.waypoints||[]).forEach((w,i)=>{if(w&&w.location&&drv.pts[i]&&drv.mk[i]){drv.pts[i]=[r5(w.location[1]),r5(w.location[0])];drv.mk[i].setLatLng(drv.pts[i])}});
+        drawDrv();dStat();return;
+      }
+      drv.err=j.message||j.code||'no route found';
+    }catch(e){if(id!==drvSeq||!drv)return;drv.err='no connection to the routing server'}
+  }
+  if(id===drvSeq&&drv){drv.line=null;drawDrv();dStat()}
+}
+function thinTo(pts,m){
+  if(pts.length<3)return pts;
+  const out=[pts[0]];let last=pts[0];
+  for(let i=1;i<pts.length-1;i++){if(dm(last,pts[i])>m){out.push(pts[i]);last=pts[i]}}
+  out.push(pts[pts.length-1]);return out;
+}
+function driveEdit(id){
+  const o=find(id);if(!o||!o.wp)return;
+  setMode('drive');driveStart(o);
+}
+
 /* refine location: drag the icon, or type coordinates */
 function refineEnd(){if(refM){map.removeLayer(refM);refM=null}refId=null}
 function setRefInputs(lat,lon){const a=$('#rla'),b=$('#rlo');if(a)a.value=lat.toFixed(6);if(b)b.value=lon.toFixed(6)}
 function refineStart(id){
-  const o=find(id);if(!o||(LAYERS[o.layer]||{}).trail)return;
+  const o=find(id);if(!o||(LAYERS[o.layer]||{}).trail||o.layer==='drive')return;
   refineEnd();
   if(curTab!=='explore'){showTab('explore')}
   setMode('pan');
@@ -788,12 +900,12 @@ let curTab='explore';
 const browseOpen=()=>curTab==='browse';
 function markBar(){
   document.querySelectorAll('#bar [data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===curTab));
-  document.querySelectorAll('#tools [data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===mode));
+  document.querySelectorAll('#tools [data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===(mode==='drive'?'poi':mode)));
   const fb=document.querySelector('#tools [data-m="reveal"] small');if(fb)fb.textContent=S.fogOff?'Fog off':'Fog';
   const sh=$('#sheet');document.querySelectorAll('#tools [data-tool]').forEach(b=>b.classList.toggle('on',sh.style.display==='block'&&sh.dataset.k===b.dataset.tool));
 }
 function showTab(t){
-  refineEnd();curTab=t;curId=null;if(t!=='explore')cleanBack=false;
+  refineEnd();driveEnd();curTab=t;curId=null;if(t!=='explore')cleanBack=false;
   $('#browse').style.display=t==='browse'?'block':'none';
   $('#settings').style.display=t==='settings'?'block':'none';
   $('#tools').style.display=t==='explore'?'flex':'none';
@@ -882,7 +994,8 @@ function revealSheet(){sheet(`<b>Fog</b><div class="ch"><button class="c${S.fogO
 function styleSheet(){
   sheet(`<b>Map style</b><div class="ch">${Object.keys(BASES).map(k=>`<button class="c${S.base===k?' on':''}" data-a="base" data-k="${k}">${BASES[k].name}</button>`).join('')}</div>
   <div class="ch"><button class="c${S.lands?' on':''}" data-a="lands">Public lands</button><button class="c${S.outline!==false?' on':''}" data-a="outline">County outline</button></div>
-  <small>Public lands show from zoom 8 and closer, from USGS PAD-US data.</small>`);
+  <small>Public lands show from zoom 8 and closer, from USGS PAD-US data.</small>
+  ${COUNTY_LINES?'':`<small>${esc(cntyMsg||'The county outline hasn’t loaded yet.')}</small><div class="row"><button class="g" data-a="cretry">Try the county outline again</button></div>`}`);
   $('#sheet').dataset.k='style';markBar();
 }
 function toggleTool(name,fn){
@@ -993,10 +1106,10 @@ function renderSettings(){
   <textarea id="bk" rows="3" placeholder="Backup text appears here. Paste a backup here to import."></textarea>`;
 }
 function setMode(m){
-  refineEnd();mode=m;settingHome=false;markBar();
+  refineEnd();if(m!=='drive')driveEnd();mode=m;settingHome=false;markBar();
   say(HINTS[m]);
   if(m==='reveal'){map.dragging.disable();cont.style.touchAction='none';revealSheet()}
-  else{map.dragging.enable();cont.style.touchAction='';sheet('')}
+  else{map.dragging.enable();cont.style.touchAction='';sheet('');if(m==='poi')addSheet()}
 }
 
 /* ---------- clean places: missing info and duplicates ---------- */
@@ -1195,6 +1308,20 @@ const act={
   },
   ckeep:d=>{cKeep[d.k]=d.id;renderClean()},
   refine:()=>refineStart(curId),
+  addd:()=>{setMode('drive');driveStart()},
+  dedit:()=>driveEdit(curId),
+  dundo:()=>{if(!drv||!drv.pts.length)return;drv.pts.pop();map.removeLayer(drv.mk.pop());driveIcons();if(drv.pts.length<2){drv.line=null;drv.len=0;drv.err='';drawDrv();dStat()}else driveRouteSoon()},
+  dclr:()=>{if(!drv)return;drv.mk.forEach(m=>map.removeLayer(m));drv.mk=[];drv.pts=[];drv.line=null;drv.len=0;drv.err='';drawDrv();dStat()},
+  dcancel:()=>{setMode('pan')},
+  dsave:()=>{
+    if(!drv)return;
+    if(drv.pts.length<2||!drv.line){dStat('Add at least two points and wait for the road route to appear.');return}
+    const nm=(drv.name||'').trim()||'Scenic drive',line=thinTo(drv.line,40).map(p=>[r5(p[0]),r5(p[1])]);
+    let p=drv.id&&S.pois.find(x=>x.id===drv.id);
+    if(p){p.name=nm;p.line=line;p.wp=drv.pts;p.len=drv.len;p.lat=drv.pts[0][0];p.lon=drv.pts[0][1]}
+    else{p={id:'d'+Date.now(),cu:1,name:nm,layer:'drive',lat:drv.pts[0][0],lon:drv.pts[0][1],line,wp:drv.pts,len:drv.len,v:0};S.pois.push(p)}
+    lineBB.delete(p);TON.drive=true;save();setMode('pan');refresh();showPoi(p.id);
+  },
   rsave:()=>{
     if(!refM)return;const id=refId,p=refM.getLatLng(),lat=r5(p.lat),lon=r5(p.lng),c=S.pois.find(x=>x.id===id);
     if(c){c.lat=lat;c.lon=lon}else rec(id).pl=[lat,lon];
@@ -1263,6 +1390,7 @@ const act={
   hidefog:()=>{S.hideFog=!S.hideFog;trailPane();save();refresh();renderSettings()},
   base:d=>{setBase(d.k);save();styleSheet()},
   lands:()=>{S.lands=!S.lands;save();loadLand();styleSheet()},
+  cretry:()=>{loadCounty(true);styleSheet()},
   outline:()=>{S.outline=S.outline===false;save();drawCounty();styleSheet()},
   export:()=>{const t=JSON.stringify({s:S,rev:[...rev]});$('#bk').value=t;$('#bk').select();try{navigator.clipboard.writeText(t);say('Backup copied')}catch(e){say('Select all and copy the text')}},
   import:()=>{
@@ -1292,6 +1420,7 @@ const act={
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&b.tagName!=='SELECT'&&act[b.dataset.a])act[b.dataset.a](b.dataset,b)});
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='rla'||t.id==='rlo'){refTyped();return}if(t.tagName==='SELECT'&&act[t.dataset.a])act[t.dataset.a]({...t.dataset,k:t.value,id:t.value,m:t.value,c:t.value},t)});
 document.addEventListener('input',e=>{
+  if(e.target.id==='dnm'){if(drv)drv.name=e.target.value;return}
   if(e.target.id==='bq'){bq=e.target.value;bLimit=150;renderList();return}
   if(!curId)return;
   if(e.target.id==='pnm'){const r=rec(curId);if(S.pois.some(p=>p.id===curId))r.name=e.target.value;else r.nm=e.target.value;save();refreshSoon()}
