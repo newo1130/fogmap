@@ -2,7 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8">
 <title>Flathead Fog Map</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Fog Map">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -68,10 +68,15 @@ select{width:100%;min-width:0;padding:8px 26px 8px 8px;border:1px solid var(--ln
 .ib{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;flex:none;box-shadow:0 0 0 2px #ffffff40}
 .home{color:#1b1300}
 #bar b svg{display:block;margin:0 auto 2px}
+html,body{overscroll-behavior:none;touch-action:manipulation;-webkit-text-size-adjust:100%}
+#browse,#settings,#sheet{overscroll-behavior:contain}
+input,textarea{font-size:16px}
+select{font-size:16px;text-overflow:ellipsis}
+#cbk{position:absolute;top:10px;left:10px;z-index:800;display:none;background:var(--pn);border:1px solid var(--ac);color:var(--ink);border-radius:10px;padding:8px 12px;font:600 14px Oswald,sans-serif}
 </style></head>
 <body>
 <header id="hud"><span id="st"></span><span id="hint"></span></header>
-<main id="stage"><div id="map"></div><aside id="tools">
+<main id="stage"><div id="map"></div><button id="cbk" data-a="cbk">← Clean places</button><aside id="tools">
 <button data-a="mode" data-m="reveal"><span data-ic="fog"></span><small>Fog</small></button>
 <button data-a="mode" data-m="poi"><span data-ic="add"></span><small>Add</small></button>
 <button data-a="places" data-tool="layers"><span data-ic="layers"></span><small>Layers</small></button>
@@ -273,8 +278,8 @@ function punch(lat,lon,m){
 }
 function visitedCount(){return S.pois.filter(p=>p.v).length+Object.keys(S.meta).filter(k=>S.meta[k].v&&!S.meta[k].del).length}
 function stats(){
-  const km=rev.size*CELL*CELL/1e6;
-  $('#st').textContent=km.toFixed(1)+' km² · '+(km/COUNTY_KM2*100).toFixed(2)+'% · '+visitedCount()+' visited';
+  const km=rev.size*CELL*CELL/1e6,mi=km*0.386102;
+  $('#st').textContent=mi.toFixed(1)+' mi² · '+(km/COUNTY_KM2*100).toFixed(2)+'% · '+visitedCount()+' visited';
 }
 const cellKey=(lat,lon)=>{const p=SM.project(L.latLng(lat,lon));return (Math.floor(p.x/CELL)+5e5)*1e6+Math.floor(p.y/CELL)+5e5};
 function reveal(lat,lon,m){
@@ -478,6 +483,27 @@ const lineLayer=L.layerGroup().addTo(map),counts={};
 map.createPane('pins').style.zIndex=450;
 const pinCanvas=L.DomUtil.create('canvas','',map.getPane('pins'));
 pinCanvas.style.pointerEvents='none';
+const ghost=L.DomUtil.create('canvas','',map.getPane('pins'));
+ghost.style.cssText='position:absolute;left:0;top:0;pointer-events:none;display:none';
+let lastView=null,ghostT=0;
+/* when the grouping changes, the last picture is scaled to the new zoom and faded out while the new one fades in */
+function ghostFrom(prev){
+  const sz=map.getSize(),sc=Math.pow(2,map.getZoom()-prev.z);
+  if(ghost.width!==pinCanvas.width||ghost.height!==pinCanvas.height){ghost.width=pinCanvas.width;ghost.height=pinCanvas.height}
+  ghost.style.width=pinCanvas.style.width;ghost.style.height=pinCanvas.style.height;
+  const g=ghost.getContext('2d');g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,ghost.width,ghost.height);g.drawImage(pinCanvas,0,0);
+  const Q=map.latLngToContainerPoint(prev.c),cx=sz.x/2,cy=sz.y/2,lp=map.containerPointToLayerPoint([0,0]);
+  const near=Math.abs(1-sc)<1e-3,ox=near?cx:(Q.x-sc*cx)/(1-sc),oy=near?cy:(Q.y-sc*cy)/(1-sc);
+  ghost.style.transition='none';ghost.style.transformOrigin=ox+'px '+oy+'px';
+  ghost.style.transform='translate3d('+lp.x+'px,'+lp.y+'px,0) scale('+sc+')';
+  ghost.style.opacity='1';ghost.style.display='block';
+  pinCanvas.style.transition='none';pinCanvas.style.opacity='0';
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    ghost.style.transition='opacity .28s';ghost.style.opacity='0';
+    pinCanvas.style.transition='opacity .28s';pinCanvas.style.opacity='1';
+  }));
+  clearTimeout(ghostT);ghostT=setTimeout(()=>{ghost.style.display='none'},380);
+}
 const px=pinCanvas.getContext('2d');
 let vis=[],hits=[];
 let rt;const refreshSoon=()=>{clearTimeout(rt);rt=setTimeout(refresh,120)};
@@ -540,6 +566,8 @@ function paintPins(){
   const s=map.getSize(),d=window.devicePixelRatio||1,z=map.getZoom();
   if(pinCanvas.width!==Math.round(s.x*d)||pinCanvas.height!==Math.round(s.y*d)){pinCanvas.width=Math.round(s.x*d);pinCanvas.height=Math.round(s.y*d);pinCanvas.style.width=s.x+'px';pinCanvas.style.height=s.y+'px'}
   L.DomUtil.setPosition(pinCanvas,map.containerPointToLayerPoint([0,0]));
+  const cz=Math.floor(z+1e-6);
+  if(lastView&&lastView.cz!==cz&&vis.length)ghostFrom(lastView);
   px.setTransform(d,0,0,d,0,0);px.clearRect(0,0,s.x,s.y);
   px.textAlign='center';px.textBaseline='middle';px.lineJoin='round';
   hits=[];
@@ -547,7 +575,7 @@ function paintPins(){
   for(const o of vis){
     const p=map.latLngToContainerPoint([o.lat,o.lon]);
     if(p.x<-90||p.y<-90||p.x>s.x+90||p.y>s.y+90)continue;
-    const w=map.project([o.lat,o.lon],z);
+    const w=map.project([o.lat,o.lon],cz);
     pts.push({o,x:p.x,y:p.y,wx:w.x,wy:w.y});
   }
   let groups;
@@ -558,6 +586,7 @@ function paintPins(){
     groups=[...g.values()];
   }
   groups.sort((a,b)=>a[0].y-b[0].y);
+  lastView={z,cz,c:map.getCenter()};
   groups.forEach(g=>{
     if(g.length===1){drawIcon(g[0]);hits.push({x:g[0].x,y:g[0].y,r:15,id:g[0].o.id})}
     else drawCluster(g);
@@ -614,6 +643,7 @@ function showPoi(id){
   curId=id;const t=tOf(o);
   sheet(`<div class="row" style="margin-top:0">${ib(t.e,t.c,34)}<input id="pnm" value="${esc(o.name)}" style="flex:1;margin:0"></div>
   <small>${esc(placeLabel(o))}${o.cu?' · added by you':o.pack?' · from '+esc((S.packs[o.pack]||{}).name||'a list'):' · from OpenStreetMap'}</small>${o.pn?`<small>${esc(o.pn)}</small>`:''}
+  ${tOf(o).id==='rest'?`<div class="row" style="margin:6px 0 0"><small style="margin:0">Cuisine</small>${sel('pcz',CUI_ORDER.map(c=>[c,c]),o.cz||'Other')}</div>`:''}
   <div class="row"><button class="g${o.v?' on':''}" id="vbtn" data-a="vis">✓ Visited</button><button class="g${o.w?' on':''}" id="wbtn" data-a="want">★ Want to visit</button></div>
   <p>Rating <small style="display:inline">(optional, tap again to clear)</small></p>
   <div class="ch" id="rts">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button class="c${o.r===n?' on':''}" data-a="rate" data-n="${n}">${n}</button>`).join('')}</div>
@@ -632,8 +662,11 @@ function placesSheet(){
   $('#sheet').dataset.k='layers';markBar();
 }
 function syncBtns(r){$('#vbtn').classList.toggle('on',!!r.v);$('#wbtn').classList.toggle('on',!!r.w)}
+const TOWNS=[['Kalispell',48.1958,-114.3129],['Whitefish',48.4111,-114.3376],['Columbia Falls',48.3725,-114.1888],['Bigfork',48.0638,-114.0724],['Lakeside',48.0236,-114.2217],['Somers',48.0788,-114.2347],['Evergreen',48.2156,-114.2750],['Hungry Horse',48.3611,-114.0522],['Martin City',48.4022,-114.0486],['Coram',48.4244,-113.9983],['West Glacier',48.4950,-113.9822],['Apgar',48.5280,-113.9935],['Polebridge',48.7939,-114.2806],['Essex',48.2781,-113.6128],['Marion',48.0944,-114.6528],['Kila',48.1325,-114.4600],['Olney',48.5919,-114.6383],['Creston',48.1736,-114.1328],['Woods Bay',47.9970,-114.0460],['Many Glacier',48.7970,-113.6570],['Rising Sun',48.6946,-113.5183],['St. Mary',48.7456,-113.4286],['East Glacier Park',48.4425,-113.2186]];
+function townOf(o){let b='',bd=1e9;for(const t of TOWNS){const d=Math.hypot((o.lat-t[1])*111,(o.lon-t[2])*74);if(d<bd){bd=d;b=t[0]}}return b}
 function distMi(o){const a=gps||S.home;return Math.hypot((o.lat-a.lat)*110.54,(o.lon-a.lon)*111.32*Math.cos(a.lat*Math.PI/180))*.6214}
 const fmtD=(mi,d=1)=>mi.toFixed(d)+' mi';
+const labM=m=>{const ft=m*3.281;return ft<=1000?Math.round(ft/50)*50+' ft':(m/1609.34).toFixed(2)+' mi'};
 let curTab='explore';
 const browseOpen=()=>curTab==='browse';
 function markBar(){
@@ -643,7 +676,7 @@ function markBar(){
   const sh=$('#sheet');document.querySelectorAll('#tools [data-tool]').forEach(b=>b.classList.toggle('on',sh.style.display==='block'&&sh.dataset.k===b.dataset.tool));
 }
 function showTab(t){
-  curTab=t;curId=null;
+  curTab=t;curId=null;if(t!=='explore')cleanBack=false;
   $('#browse').style.display=t==='browse'?'block':'none';
   $('#settings').style.display=t==='settings'?'block':'none';
   $('#tools').style.display=t==='explore'?'flex':'none';
@@ -651,6 +684,7 @@ function showTab(t){
   if(t==='explore'){say(HINTS[mode]);setTimeout(()=>map.invalidateSize(),0)}
   if(t==='browse'){renderBrowse();Promise.all(Object.keys(LAYERS).filter(k=>!LAYERS[k].local).map(loadCached)).then(()=>{if(browseOpen())renderBrowse()})}
   if(t==='settings'){setView='main';renderSettings();loadManifest()}
+  $('#cbk').style.display=cleanBack&&t==='explore'?'block':'none';
 }
 function allItems(){
   const m=new Map();
@@ -710,7 +744,7 @@ function renderList(){
   el.innerHTML=show.map(o=>{
     const t=tOf(o),bits=[t.n];
     if(o.layer==='food'&&o.cz)bits.push(o.cz);
-    bits.push(fmtD(distMi(o)));
+    bits.push(fmtD(distMi(o)));bits.push(townOf(o));
     if(o.v&&o.vd)bits.push(new Date(o.vd).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}));
     const right=o.r?`<em>${o.r}</em>`:o.v?'<em style="background:#2fc85a;color:#fff">✓</em>':o.w?'<em style="background:#2f7bff;color:#fff">★</em>':'<i></i>';
     return `<button class="li" data-a="bopen" data-id="${esc(o.id)}"><span>${ib(t.e,t.c,30)}</span><div><b>${esc(o.name)}</b><small>${esc(bits.join(' · '))}</small></div>${right}</button>`;
@@ -727,7 +761,7 @@ function drawHome(){
 function setHome(lat,lon){S.home={lat,lon,addr:'Moved by you'};settingHome=false;save();drawHome();say('Home moved')}
 function revealSheet(){sheet(`<b>Fog</b><div class="ch"><button class="c${S.fogOff?'':' on'}" data-a="fogset" data-v="on">On</button><button class="c${S.fogOff?' on':''}" data-a="fogset" data-v="off">Off</button></div>
   <small>Off only hides the fog. Everything you’ve revealed is kept and comes back when you turn it on.</small>
-  <p style="margin:12px 0 4px"><b>Brush size</b></p><div class="ch">${[150,400,1000].map(m=>`<button class="c${m===brush?' on':''}" data-a="br" data-m="${m}">${m<1000?m+' m':'1 km'}</button>`).join('')}</div>`)}
+  <p style="margin:12px 0 4px"><b>Brush size</b></p><div class="ch">${[150,400,1000].map(m=>`<button class="c${m===brush?' on':''}" data-a="br" data-m="${m}">${labM(m)}</button>`).join('')}</div>`)}
 function styleSheet(){
   sheet(`<b>Map style</b><div class="ch">${Object.keys(BASES).map(k=>`<button class="c${S.base===k?' on':''}" data-a="base" data-k="${k}">${BASES[k].name}</button>`).join('')}</div>
   <div class="ch"><button class="c${S.lands?' on':''}" data-a="lands">Public lands</button></div>
@@ -832,8 +866,8 @@ function renderSettings(){
   <p><b>Home</b></p><small>${esc(S.home.addr||'')}</small><div class="row"><button class="g" data-a="sethome">Move home on the map</button></div>
   <p><b>Open the app on</b></p>${sc('start',[['last','Where I left off'],['home','Home']])}
   <p><b>Fog darkness</b></p>${sc('fog',[['light','Light'],['normal','Normal'],['dark','Dark']])}
-  <p><b>GPS reveal radius</b></p><small>How much fog clears around you as you move.</small>${sc('gpsR',[[50,'50 m'],[150,'150 m'],[300,'300 m']])}
-  <p><b>Default brush size</b></p>${sc('brush',[[150,'150 m'],[400,'400 m'],[1000,'1 km']])}
+  <p><b>GPS reveal radius</b></p><small>How much fog clears around you as you move.</small>${sc('gpsR',[50,150,300].map(m=>[m,labM(m)]))}
+  <p><b>Default brush size</b></p>${sc('brush',[150,400,1000].map(m=>[m,labM(m)]))}
   <p><b>Place names on the map</b></p>${sc('labels',[[0,'Off'],[15,'Close up'],[14,'Zoomed in'],[13,'Wider']])}
   <p><b>Public land shading</b></p>${sc('shade',[['light','Light'],['normal','Normal'],['strong','Strong']])}
   <p><b>Declutter</b></p><div class="ch">${tg(S.set.hideVisited,'tset','hideVisited','Hide places I’ve visited')}${tg(S.hideFog,'hidefog','','Hide places in fog')}${tg(!S.fogOff,'fogtog','','Show fog')}</div>
@@ -850,7 +884,6 @@ function setMode(m){
 
 /* ---------- clean places: missing info and duplicates ---------- */
 let setView='main',cGroup=null,cLimit=40,cDump=0,cOut='',cBusy=false,cStop=false,cStatus='',cKeep={},fixId=null,fixCz=null;
-const sug={};
 const ign=()=>S.ign=S.ign||{},nd=()=>S.nd=S.nd||{};
 const canonCui=(c,name)=>{if(!c)return null;const lab=CUI_ORDER.find(x=>x.toLowerCase()===String(c).toLowerCase());return lab||cuisineOf({cuisine:String(c)},name||'')};
 function nameMissing(o){
@@ -922,41 +955,15 @@ function mergeGroup(items,keepId,combine){
   }
   others.forEach(o=>delPlace(o.id));
 }
-/* search suggestions come from OpenStreetMap's Nominatim service */
-async function nomi(url){const r=await fetch(url,{headers:{Accept:'application/json'}});if(!r.ok)throw new Error('x');return r.json()}
-async function suggestOne(o){
-  const miss=missingOf(o);let hits=[];
-  try{
-    if(!miss.includes('name')){
-      const dx=.01,q=encodeURIComponent(o.name);
-      hits=(await nomi('https://nominatim.openstreetmap.org/search?format=jsonv2&extratags=1&limit=5&bounded=1&viewbox='+(o.lon-dx)+','+(o.lat+dx)+','+(o.lon+dx)+','+(o.lat-dx)+'&q='+q)).filter(h=>meters(o,{lat:+h.lat,lon:+h.lon})<250);
-    }else{
-      const h=await nomi('https://nominatim.openstreetmap.org/reverse?format=jsonv2&extratags=1&namedetails=1&zoom=18&lat='+o.lat+'&lon='+o.lon);
-      if(h&&h.name&&meters(o,{lat:+h.lat,lon:+h.lon})<80)hits=[h];
-    }
-  }catch(e){return null}
-  const h=hits[0],r={};
-  if(h){
-    if(miss.includes('name')&&h.name)r.name=h.name;
-    if(miss.includes('cuisine')){const c=canonCui(h.extratags&&h.extratags.cuisine,r.name||o.name);if(c&&c!=='Other')r.cz=c}
-  }
-  return r.name||r.cz?r:{none:1};
-}
-const setCs=t=>{cStatus=t;const e=$('#cs');if(e)e.textContent=t};
-async function suggestAll(){
-  if(cBusy)return;cBusy=true;cStop=false;holdScreen();
-  const todo=cleanData().miss.filter(x=>!sug[x.o.id]).slice(0,100);let n=0,off=false;
-  for(const x of todo){
-    if(cStop||setView!=='clean')break;
-    setCs('Searching '+(n+1)+' of '+todo.length+'…');
-    const r=await suggestOne(x.o);
-    if(r===null){off=true;break}
-    sug[x.o.id]=r;n++;
-    await sleep(1100);
-  }
-  dropScreen();cBusy=false;
-  cStatus=off?'Couldn’t reach the search service. Check your connection.':n?'Searched '+n+' places. Review the suggestions below.':'Nothing left to search.';
-  if(setView==='clean')renderClean();
+let cleanBack=false;
+/* jump to the map with these places showing, and a button to come back to Clean places */
+function showItemsOnMap(items){
+  items.forEach(o=>{TON[tOf(o).id]=true});
+  cleanBack=true;showTab('explore');setMode('pan');map.invalidateSize();
+  if(items.length===1)map.setView([items[0].lat,items[0].lon],17);
+  else map.fitBounds(L.latLngBounds(items.map(o=>[o.lat,o.lon])),{padding:[70,70],maxZoom:18});
+  ensure();refresh();
+  if(items.length===1)showPoi(items[0].id);
 }
 function fixForm(id){
   const o=find(id);if(!o)return;
@@ -974,17 +981,16 @@ async function enterClean(){
 }
 const userBits=o=>(o.v?' · ✓ visited':'')+(o.w?' · ★ want':'')+(o.r?' · rated '+o.r:'')+(o.n?' · has notes':'');
 function renderClean(){
-  const {total,miss,dups}=cleanData(),sg=miss.filter(x=>sug[x.o.id]&&!sug[x.o.id].none).length;
-  const mrow=({o,m})=>{const s=sug[o.id],id=esc(o.id);
+  const {total,miss,dups}=cleanData();
+  const mrow=({o,m})=>{const id=esc(o.id);
     return `<div class="cc"><div class="row" style="margin:0;flex-wrap:nowrap">${ib(tOf(o).e,tOf(o).c,26)}<div style="flex:1;min-width:0"><b style="font-weight:600">${esc(m.includes('name')?'(no name)':o.name)}</b><small style="margin:0">${esc(placeLabel(o))} · missing ${m.join(' and ')}</small></div></div>
-    ${s?(s.none?'<small>No suggestion found.</small>':`<small>Suggested: ${esc([s.name,s.cz].filter(Boolean).join(' · '))}</small>`):''}
-    <div class="row" style="margin-top:6px">${s&&!s.none?`<button class="b" data-a="cacc" data-id="${id}" style="padding:6px 12px">Accept</button>`:''}<button class="g" data-a="cfix" data-id="${id}" style="padding:6px 12px">Enter</button><button class="g" data-a="csug1" data-id="${id}" style="padding:6px 12px">Search</button><button class="g" data-a="cign" data-id="${id}" style="padding:6px 12px">Ignore</button></div></div>`};
+    <div class="row" style="margin-top:6px"><button class="b" data-a="cmap" data-id="${id}" style="padding:6px 12px">Show on map</button><button class="g" data-a="cfix" data-id="${id}" style="padding:6px 12px">Enter</button><button class="g" data-a="cign" data-id="${id}" style="padding:6px 12px">Ignore</button></div></div>`};
   const grow=g=>{
     const keep=g.items.some(o=>o.id===cKeep[g.key])?cKeep[g.key]:defKeep(g.items),k=esc(g.key);
     const far=Math.round(Math.max(...g.items.map(o=>meters(g.items[0],o))));
     return `<div class="cc">${g.items.map(o=>`<button class="li" data-a="ckeep" data-k="${k}" data-id="${esc(o.id)}"><span>${o.id===keep?'●':'○'}</span><div><b>${esc(o.name)}</b><small>${esc(placeLabel(o))} · ${o.cu?'yours':o.pack?esc((S.packs[o.pack]||{}).name||'list'):'OpenStreetMap'}${userBits(o)}</small></div></button>`).join('')}
-    <small>Tap to choose the one to keep (●). They are within ${far} m of each other.</small>
-    <div class="row"><button class="b" data-a="cmerge" data-k="${k}" style="padding:6px 12px">Merge</button><button class="g" data-a="cdelx" data-k="${k}" style="padding:6px 12px">Delete the others</button><button class="g" data-a="cnodup" data-k="${k}" style="padding:6px 12px">Not duplicates</button></div></div>`};
+    <small>Tap to choose the one to keep (●). They are within ${Math.round(far*3.281)} ft of each other.</small>
+    <div class="row"><button class="g" data-a="cmapg" data-k="${k}" style="padding:6px 12px">Show on map</button><button class="b" data-a="cmerge" data-k="${k}" style="padding:6px 12px">Merge</button><button class="g" data-a="cdelx" data-k="${k}" style="padding:6px 12px">Delete the others</button><button class="g" data-a="cnodup" data-k="${k}" style="padding:6px 12px">Not duplicates</button></div></div>`};
   const ignN=Object.keys(ign()).length;
   $('#settings').innerHTML=`<div class="row" style="margin-top:0"><button class="g" data-a="cback" style="padding:6px 12px">← Settings</button></div>
   <b style="font-size:18px">Clean places</b>
@@ -992,7 +998,7 @@ function renderClean(){
   <div class="ch" style="margin-top:6px">${bchip(!cGroup,'cgr','data-k=""','All types')}${GROUPS.map(g=>bchip(cGroup===g.id,'cgr','data-k="'+g.id+'"',ic(g.e,14)+' '+g.n)).join('')}</div>
   ${total?'':'<small>No places are downloaded yet. Download places in Settings first.</small>'}
   <p><b>Missing info</b> <small style="display:inline">${miss.length} ${miss.length===1?'place':'places'}</small></p>
-  <div class="row"><button class="b" data-a="${cBusy?'cstop':'csugall'}">${cBusy?'Stop searching':'Search for suggestions'}</button><button class="g" data-a="cexport">${cDump?'Export next 150':'Export for Claude'}</button>${sg?`<button class="g" data-a="caccall">Accept ${sg} suggestions</button>`:''}</div>
+  <div class="row"><button class="b" data-a="cexport">${cDump?'Export next 150':'Export for Claude'}</button></div>
   <small id="cs">${esc(cStatus)}</small>
   ${cOut?`<textarea id="cx" rows="4" readonly>${esc(cOut)}</textarea>`:''}
   <textarea id="cf" rows="2" placeholder="Paste fixes from Claude here"></textarea><div class="row" style="margin-top:0"><button class="g" data-a="capply" style="padding:6px 12px">Apply fixes</button>${ignN?`<button class="g" data-a="cunign" style="padding:6px 12px">Show ${ignN} ignored</button>`:''}</div>
@@ -1037,21 +1043,10 @@ const act={
   fcancel:()=>{sheet('');renderClean()},
   cign:d=>{const o=find(d.id);if(o)missingOf(o).forEach(f=>ign()[o.id+'|'+f]=1);save();renderClean()},
   cunign:()=>{S.ign={};save();renderClean()},
-  csug1:async d=>{
-    const o=find(d.id);if(!o)return;
-    setCs('Searching…');
-    const r=await suggestOne(o);
-    if(r===null)cStatus='Couldn’t reach the search service. Check your connection.';else{sug[o.id]=r;cStatus=''}
-    if(setView==='clean')renderClean();
-  },
-  csugall:()=>suggestAll(),
-  cstop:()=>{cStop=true},
-  cacc:d=>{const r=sug[d.id];if(r&&!r.none)applyFix(d.id,{name:r.name,cz:r.cz});delete sug[d.id];save();refresh();renderClean()},
-  caccall:()=>{
-    let n=0;
-    Object.keys(sug).forEach(id=>{const r=sug[id];if(r&&!r.none&&find(id)){applyFix(id,{name:r.name,cz:r.cz});n++}delete sug[id]});
-    cStatus='Accepted '+n+' suggestions.';save();refresh();renderClean();
-  },
+  cmap:d=>{const o=find(d.id);if(o)showItemsOnMap([o])},
+  cmapg:d=>{const g=cleanData().dups.find(x=>x.key===d.k);if(g)showItemsOnMap(g.items)},
+  cbk:()=>{cleanBack=false;showTab('settings');enterClean()},
+  pcz:d=>{if(curId&&d.c){applyFix(curId,{cz:d.c});save();refresh()}},
   cexport:()=>{
     const all=cleanData().miss;if(cDump>=all.length)cDump=0;
     const part=all.slice(cDump,cDump+150);
@@ -1156,6 +1151,7 @@ document.addEventListener('input',e=>{
 });
 
 /* start: every place layer is off, so nothing is drawn or downloaded until you turn one on */
+['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 document.querySelectorAll('[data-ic]').forEach(e=>{e.innerHTML=ic(e.dataset.ic,+e.dataset.sz||22)});
 drawFog();loadLand();drawHome();refresh();markBar();say(HINTS.pan);
 </script>
