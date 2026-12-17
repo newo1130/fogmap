@@ -1,0 +1,10 @@
+[
+ {
+  "id": "swim",
+  "name": "Flathead Valley swimming spots",
+  "desc": "Public swimming areas, lake access and river fishing access",
+  "count": 33,
+  "v": 1,
+  "file": "pack-swim.json"
+ }
+]

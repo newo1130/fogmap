@@ -1,0 +1,236 @@
+{
+ "name": "Flathead Valley swimming spots",
+ "places": [
+  {
+   "name": "Foys Lake Park",
+   "lat": 48.16037,
+   "lon": -114.35104,
+   "type": "swim",
+   "note": "Developed swimming area."
+  },
+  {
+   "name": "Whitefish City Beach",
+   "lat": 48.41699,
+   "lon": -114.35109,
+   "type": "swim",
+   "note": "Developed swimming area."
+  },
+  {
+   "name": "Les Mason State Park",
+   "lat": 48.45894,
+   "lon": -114.37171,
+   "type": "swim",
+   "note": "Developed swimming area."
+  },
+  {
+   "name": "Whitefish Lake State Park",
+   "lat": 48.42381,
+   "lon": -114.37067,
+   "type": "swim",
+   "note": "Developed swimming area."
+  },
+  {
+   "name": "Volunteer Park (Flathead Lake)",
+   "lat": 48.01982,
+   "lon": -114.22398,
+   "type": "swim",
+   "note": "Developed swimming area."
+  },
+  {
+   "name": "Somers Beach State Park",
+   "lat": 48.08213,
+   "lon": -114.21757,
+   "type": "swim",
+   "note": "Developed swimming area."
+  },
+  {
+   "name": "Wayfarers State Park",
+   "lat": 48.0548,
+   "lon": -114.07543,
+   "type": "swim",
+   "note": "Developed swimming area."
+  },
+  {
+   "name": "Yellow Bay State Park",
+   "lat": 47.87643,
+   "lon": -114.02854,
+   "type": "swim",
+   "note": "Developed swimming area."
+  },
+  {
+   "name": "Swan Lake Swimming Site",
+   "lat": 47.93575,
+   "lon": -113.85645,
+   "type": "swim",
+   "note": "Developed swimming area."
+  },
+  {
+   "name": "Big Arm State Park",
+   "lat": 47.80534,
+   "lon": -114.31339,
+   "type": "swim",
+   "note": "Developed swimming area."
+  },
+  {
+   "name": "Finley Point State Park",
+   "lat": 47.75536,
+   "lon": -114.08237,
+   "type": "swim",
+   "note": "Developed swimming area."
+  },
+  {
+   "name": "West Shore State Park",
+   "lat": 47.94939,
+   "lon": -114.18845,
+   "type": "swim",
+   "note": "Developed swimming area."
+  },
+  {
+   "name": "Lake Mary Ronan State Park",
+   "lat": 47.92738,
+   "lon": -114.38229,
+   "type": "swim",
+   "note": "Developed swimming area."
+  },
+  {
+   "name": "Echo Lake Fishing Access",
+   "lat": 48.13062,
+   "lon": -114.03798,
+   "type": "swim",
+   "note": "Possible swimming. Public lake access."
+  },
+  {
+   "name": "Echo Lake (general lake area)",
+   "lat": 48.12733,
+   "lon": -114.04234,
+   "type": "swim",
+   "note": "General lake area; access varies."
+  },
+  {
+   "name": "Tally Lake (general lake area)",
+   "lat": 48.41216,
+   "lon": -114.56009,
+   "type": "swim",
+   "note": "General lake area; use public access."
+  },
+  {
+   "name": "Wild Horse Island State Park",
+   "lat": 47.895,
+   "lon": -114.125,
+   "type": "swim",
+   "note": "Boat access only. Approximate island center."
+  },
+  {
+   "name": "Lion Lake",
+   "lat": 48.37108,
+   "lon": -114.03143,
+   "type": "swim",
+   "note": "Possible swimming."
+  },
+  {
+   "name": "Sprague Creek, Lake McDonald",
+   "lat": 48.612,
+   "lon": -113.875,
+   "type": "swim",
+   "note": "Glacier National Park. Approximate."
+  },
+  {
+   "name": "Old Steel Bridge Fishing Access",
+   "lat": 48.18,
+   "lon": -114.293,
+   "type": "fish",
+   "note": "Not a designated swimming beach. Approximate coordinates."
+  },
+  {
+   "name": "Kokanee Bend Fishing Access",
+   "lat": 48.34989,
+   "lon": -114.21425,
+   "type": "fish",
+   "note": "Not a designated swimming beach. Coordinates from Montana FWP."
+  },
+  {
+   "name": "Teakettle Fishing Access",
+   "lat": 48.373,
+   "lon": -114.183,
+   "type": "fish",
+   "note": "Not a designated swimming beach. Approximate coordinates."
+  },
+  {
+   "name": "Pressentine Fishing Access",
+   "lat": 48.229,
+   "lon": -114.218,
+   "type": "fish",
+   "note": "Not a designated swimming beach. Approximate coordinates."
+  },
+  {
+   "name": "Leisure Island",
+   "lat": 48.177,
+   "lon": -114.291,
+   "type": "fish",
+   "note": "Not a designated swimming beach. Approximate coordinates."
+  },
+  {
+   "name": "Church Slough",
+   "lat": 48.15,
+   "lon": -114.28,
+   "type": "fish",
+   "note": "Not a designated swimming beach. Approximate coordinates."
+  },
+  {
+   "name": "Walstad Memorial Fishing Access",
+   "lat": 47.81105,
+   "lon": -114.26596,
+   "type": "fish",
+   "note": "Not a designated swimming beach. Coordinates from a USGS-based topo listing."
+  },
+  {
+   "name": "Woods Bay Fishing Access",
+   "lat": 48.00054,
+   "lon": -114.06327,
+   "type": "fish",
+   "note": "Coordinates from Montana FWP. Not usable below lake level 2885 ft."
+  },
+  {
+   "name": "Bigfork Fishing Access",
+   "lat": 48.0605,
+   "lon": -114.07837,
+   "type": "fish",
+   "note": "Coordinates from Montana FWP. Seasonal boat ramp closures in winter."
+  },
+  {
+   "name": "Bigfork Public Dock",
+   "lat": 48.0625,
+   "lon": -114.075,
+   "type": "fish",
+   "note": "Approximate coordinates from a swimming-spot directory."
+  },
+  {
+   "name": "Elmo State Recreation Area",
+   "lat": 47.82,
+   "lon": -114.49,
+   "type": "fish",
+   "note": "Approximate coordinates."
+  },
+  {
+   "name": "Somers Park",
+   "lat": 48.077,
+   "lon": -114.225,
+   "type": "swim",
+   "note": "Approximate coordinates."
+  },
+  {
+   "name": "Lakeside Community Park",
+   "lat": 48.018,
+   "lon": -114.225,
+   "type": "swim",
+   "note": "Approximate coordinates."
+  },
+  {
+   "name": "Woodland Water Park",
+   "lat": 48.2008,
+   "lon": -114.3019,
+   "type": "swim",
+   "note": "Public pool and water park, 45 N Woodland Park Rd, Kalispell. Seasonal, mid-June to late August. Approximate coordinates."
+  }
+ ]
+}
