@@ -59,6 +59,13 @@ p{margin:14px 0 4px}
 .pin .nm{position:absolute;top:33px;left:50%;transform:translateX(-50%);white-space:nowrap;font:600 11px Oswald,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 3px #000;pointer-events:none}
 .me{width:16px;height:16px;border-radius:50%;background:#2f7bff;border:3px solid #fff;box-shadow:0 0 0 4px #2f7bff55}
 .leaflet-container{font-family:Oswald,sans-serif}
+.ck{width:20px;height:20px;border:2px solid #6b7a70;border-radius:5px;display:inline-block}
+.ck.on{background:var(--ac);border-color:var(--ac)}
+.ck.on::after{content:'\2713';color:#111;display:block;text-align:center;font-size:14px;line-height:16px;font-weight:700}
+button:disabled{opacity:.35}
+#st{display:flex;flex-direction:column;line-height:1.25}
+#st i{font-style:normal;font-weight:400;font-size:12px;opacity:.85}
+.rfm>*{outline:3px solid #fff;border-radius:50%}
 .cc{border:1px solid var(--ln);border-radius:10px;padding:8px 10px;margin:8px 0}
 #browse{padding-top:0}
 #bhead{position:sticky;top:0;z-index:5;background:var(--bg);margin:0 -12px;padding:10px 12px 6px;border-bottom:1px solid var(--ln)}
@@ -96,7 +103,7 @@ const CELL=60, KEY='flatheadFog2', COUNTY_KM2=13613;
 const LAND='https://services.arcgis.com/v01gqwM5QqNysAAi/ArcGIS/rest/services/Manager_Name_PADUS/FeatureServer/0/query';
 const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 let lastErr='';
-const HINTS={pan:'Drag to pan, pinch to zoom',reveal:'Drag to clear the fog',poi:'Tap the map to add a place'};
+const HINTS={pan:'Flathead County',reveal:'Drag to clear the fog',poi:'Tap the map to add a place'};
 
 /* Chains: OpenStreetMap tags most chains with a brand, so those are skipped in the query. The name list catches chains nobody tagged. */
 /* Downloads stay inside Flathead County (a slightly generous box around it) and very short trails are hidden. */
@@ -212,11 +219,12 @@ if(S.dlv!==6){S.dl={};S.dlv=6}   /* data format changed, so the county needs one
 S.set={...SET_DEF,...(S.set||{})};brush=S.set.brush;
 let st;
 function save(){clearTimeout(st);st=setTimeout(()=>{
-  Object.keys(S.meta).forEach(k=>{const m=S.meta[k];if(!m.v&&!m.r&&!m.n&&!m.nm&&!m.cx&&!m.w&&!m.del)delete S.meta[k]});
+  Object.keys(S.meta).forEach(k=>{const m=S.meta[k];if(!m.v&&!m.r&&!m.n&&!m.nm&&!m.cx&&!m.w&&!m.del&&!m.pl)delete S.meta[k]});
   try{localStorage.setItem(KEY,JSON.stringify({s:S,rev:[...rev]}))}catch(e){say('Storage is full. Export a backup.')}
 },300)}
+let refM=null,refId=null,refBusy=false,COUNTY_LINES=null,COUNTY_PIP=null,countyLine=null,statN=-1,statIn=0;const inMemo=new Map();
 const say=t=>$('#hint').textContent=t;
-const sheet=h=>{const s=$('#sheet');s.innerHTML=h;s.style.display=h?'block':'none';s.dataset.k='';try{markBar()}catch(e){}};
+const sheet=h=>{if(refId&&!refBusy)refineEnd();const s=$('#sheet');s.innerHTML=h;s.style.display=h?'block':'none';s.dataset.k='';try{markBar()}catch(e){}};
 
 /* tile cache in IndexedDB so places aren't downloaded twice */
 const DB=new Promise(r=>{try{const o=indexedDB.open('flpoi',1);o.onupgradeneeded=()=>o.result.createObjectStore('t');o.onsuccess=()=>r(o.result);o.onerror=()=>r(null)}catch(e){r(null)}});
@@ -277,9 +285,85 @@ function punch(lat,lon,m){
   fx.beginPath();fx.arc((p.x+s.x*FOGPAD)*d,(p.y+s.y*FOGPAD)*d,m/Math.cos(lat*Math.PI/180)*sc*d,0,6.2832);fx.fill();
 }
 function visitedCount(){return S.pois.filter(p=>p.v).length+Object.keys(S.meta).filter(k=>S.meta[k].v&&!S.meta[k].del).length}
+/* Flathead County outline: downloaded once from OpenStreetMap, then kept on the phone */
+function simpRing(r){const o=[r[0]];for(let i=1;i<r.length-1;i++){const p=o[o.length-1];if(Math.abs(r[i][0]-p[0])>.003||Math.abs(r[i][1]-p[1])>.003)o.push(r[i])}o.push(r[r.length-1]);return o}
+function joinWays(ways){
+  const same=(a,b)=>a[0]===b[0]&&a[1]===b[1],pool=ways.filter(w=>w.length>1).map(w=>w.slice()),rings=[];
+  while(pool.length){
+    let ring=pool.shift(),grew=true;
+    while(grew&&!same(ring[0],ring[ring.length-1])){
+      grew=false;
+      for(let i=0;i<pool.length;i++){
+        const w=pool[i],e=ring[ring.length-1];
+        if(same(w[0],e))ring=ring.concat(w.slice(1));
+        else if(same(w[w.length-1],e))ring=ring.concat(w.slice(0,-1).reverse());
+        else continue;
+        pool.splice(i,1);grew=true;break;
+      }
+    }
+    rings.push(ring);
+  }
+  return rings;
+}
+function pip(lat,lon){
+  let ins=false;
+  for(const r of COUNTY_PIP){
+    if(lat<r.b[0]||lat>r.b[1]||lon<r.b[2]||lon>r.b[3])continue;
+    const p=r.p;let c=false;
+    for(let i=0,j=p.length-1;i<p.length;j=i++){
+      if((p[i][0]>lat)!==(p[j][0]>lat)&&lon<(p[j][1]-p[i][1])*(lat-p[i][0])/(p[j][0]-p[i][0])+p[i][1])c=!c;
+    }
+    if(c)ins=!ins;
+  }
+  return ins;
+}
+function cellInCounty(key){
+  let v=inMemo.get(key);
+  if(v===undefined){
+    const i=Math.floor(key/1e6)-5e5,j=key%1e6-5e5,ll=SM.unproject(L.point((i+.5)*CELL,(j+.5)*CELL));
+    v=pip(ll.lat,ll.lng)?1:0;inMemo.set(key,v);
+  }
+  return v;
+}
+function drawCounty(){
+  if(countyLine){map.removeLayer(countyLine);countyLine=null}
+  if(!COUNTY_LINES||S.outline===false)return;
+  countyLine=L.polyline(COUNTY_LINES,{pane:'land',renderer:landSvg,color:'#ffb020',weight:2.5,opacity:.95,dashArray:'10 6',interactive:false}).addTo(map);
+}
+function setCounty(rings){
+  COUNTY_LINES=rings;
+  COUNTY_PIP=rings.filter(r=>r.length>3&&r[0][0]===r[r.length-1][0]&&r[0][1]===r[r.length-1][1])
+    .map(p=>({p,b:[Math.min(...p.map(x=>x[0])),Math.max(...p.map(x=>x[0])),Math.min(...p.map(x=>x[1])),Math.max(...p.map(x=>x[1]))]}));
+  if(!COUNTY_PIP.length)COUNTY_PIP=null;
+  inMemo.clear();statN=-1;drawCounty();stats();
+}
+async function loadCounty(){
+  try{const c=JSON.parse(localStorage.getItem('flCounty1')||'null');if(c&&c.length){setCounty(c);return}}catch(e){}
+  for(let a=0;a<3;a++){
+    try{
+      const j=await overpass('[out:json][timeout:60];rel(1232199);out geom;');
+      const rel=(j.elements||[])[0];
+      const ways=((rel&&rel.members)||[]).filter(m=>m.type==='way'&&m.role==='outer'&&m.geometry).map(m=>m.geometry.map(p=>[p.lat,p.lon]));
+      const rings=joinWays(ways).map(simpRing),all=[].concat(...rings);
+      const ok=all.length>20&&all.every(p=>p[0]>47.4&&p[0]<49.2&&p[1]>-115.3&&p[1]<-113);
+      if(ok){try{localStorage.setItem('flCounty1',JSON.stringify(rings))}catch(e){}setCounty(rings);return}
+    }catch(e){}
+    await sleep(5000);
+  }
+}
+function totalPlaces(){
+  let t=S.pois.length,rd;try{rd=ready}catch(e){rd={}}
+  for(const k in LAYERS){if(LAYERS[k].local)continue;t+=rd[k]?IDX[k].size:((S.cnt||{})[k]||0)}
+  return Math.max(0,t-Object.keys(S.meta).filter(id=>S.meta[id].del).length);
+}
 function stats(){
-  const km=rev.size*CELL*CELL/1e6,mi=km*0.386102;
-  $('#st').textContent=mi.toFixed(1)+' mi² · '+(km/COUNTY_KM2*100).toFixed(2)+'% · '+visitedCount()+' visited';
+  let km=rev.size*CELL*CELL/1e6,of='of county';
+  if(COUNTY_PIP){
+    if(statN!==rev.size){let n=0;for(const k of rev)n+=cellInCounty(k);statIn=n;statN=rev.size}
+    km=statIn*CELL*CELL/1e6;
+  }
+  const vc=visitedCount(),tot=Math.max(totalPlaces(),vc);
+  $('#st').innerHTML='<span>'+(km*0.386102).toFixed(1)+' mi² unfogged · '+(km/COUNTY_KM2*100).toFixed(2)+'% of county</span><i>'+vc+(tot?' of '+tot.toLocaleString():'')+' places visited'+(tot?' · '+(vc/tot*100).toFixed(1)+'%':'')+'</i>';
 }
 const cellKey=(lat,lon)=>{const p=SM.project(L.latLng(lat,lon));return (Math.floor(p.x/CELL)+5e5)*1e6+Math.floor(p.y/CELL)+5e5};
 function reveal(lat,lon,m){
@@ -404,7 +488,7 @@ function loadCached(k){
     const ts=countyTiles(k),res=await Promise.all(ts.map(t=>idb('get',t.key)));
     res.forEach((c,i)=>{if(c&&c.recs){addRecs(k,c.recs);done.add(ts[i].key)}});
     for(const id of Object.keys(S.packs||{})){const p=await idb('get','pack:'+id);if(p&&p.recs&&p.recs[k])addRecs(k,p.recs[k])}
-    ready[k]=true;ensure();refreshSoon();
+    ready[k]=true;S.cnt=S.cnt||{};if(S.cnt[k]!==IDX[k].size){S.cnt[k]=IDX[k].size;save()}stats();ensure();refreshSoon();
     if(k==='food'&&TON.rest&&$('#gs-food'))placesSheet();
   })();
 }
@@ -463,13 +547,13 @@ function ensure(){
 }
 
 /* records: your own places live in S.pois, edits to downloaded places live in S.meta */
-function eff(o){if(o.cu)return o;const m=S.meta[o.id]||{};return{...o,name:m.nm||o.name,cz:m.cx||o.cz,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del}}
+function eff(o){if(o.cu)return o;const m=S.meta[o.id]||{};return{...o,lat:m.pl?m.pl[0]:o.lat,lon:m.pl?m.pl[1]:o.lon,name:m.nm||o.name,cz:m.cx||o.cz,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del}}
 function rawOf(id){for(const k in IDX){const o=IDX[k].get(id);if(o)return o}}
 function find(id){
   const c=S.pois.find(p=>p.id===id);if(c)return c;
   const o=rawOf(id);if(o)return eff(o);
   const m=S.meta[id];
-  if(m&&m.lat!=null&&LAYERS[m.ly])return{id,layer:m.ly,sub:m.sb,cz:m.cx||m.cz,name:m.nm||m.n0,lat:m.lat,lon:m.lon,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del};
+  if(m&&m.lat!=null&&LAYERS[m.ly])return{id,layer:m.ly,sub:m.sb,cz:m.cx||m.cz,name:m.nm||m.n0,lat:m.pl?m.pl[0]:m.lat,lon:m.pl?m.pl[1]:m.lon,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del};
 }
 function rec(id){
   const c=S.pois.find(p=>p.id===id);if(c)return c;
@@ -594,6 +678,7 @@ function paintPins(){
 }
 let pt=0;const paintSoon=()=>{if(!pt)pt=requestAnimationFrame(()=>{pt=0;paintPins()})};
 map.on('move zoom resize viewreset',paintSoon);
+setTimeout(loadCounty,1500);
 function hitAt(p){let best=null,bd=1e9;for(const h of hits){const d=Math.hypot(h.x-p.x,h.y-p.y);if(d<=h.r+8&&d<bd){best=h;bd=d}}return best}
 map.on('moveend',()=>{
   S.view={lat:map.getCenter().lat,lon:map.getCenter().lng,z:map.getZoom()};save();
@@ -613,6 +698,7 @@ function updStatus(){
 
 /* map taps */
 map.on('click',e=>{
+  if(refId)return;
   if(settingHome){setHome(e.latlng.lat,e.latlng.lng);return}
   if(mode!=='reveal'){const h=hitAt(e.containerPoint);if(h){if(h.id)showPoi(h.id);else map.fitBounds(L.latLngBounds(h.items.map(o=>[o.lat,o.lon])),{padding:[50,50],maxZoom:17});return}}
   if(mode==='poi')formPoi(e.latlng.lat.toFixed(6),e.latlng.lng.toFixed(6));
@@ -648,7 +734,38 @@ function showPoi(id){
   <p>Rating <small style="display:inline">(optional, tap again to clear)</small></p>
   <div class="ch" id="rts">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button class="c${o.r===n?' on':''}" data-a="rate" data-n="${n}">${n}</button>`).join('')}</div>
   <textarea id="pnt" rows="3" placeholder="Notes">${esc(o.n||'')}</textarea>
+  ${(LAYERS[o.layer]||{}).trail?'':'<div class="row"><button class="g" data-a="refine">Refine location</button></div>'}
   <div class="row"><a class="b" href="https://maps.apple.com/?daddr=${o.lat},${o.lon}&dirflg=d" target="_blank" rel="noopener">Directions</a>${browseOpen()?'<button class="g" data-a="onmap">Show on map</button>':''}<button class="g" data-a="del">Delete</button><button class="g" data-a="close">Done</button></div>`);
+}
+/* refine location: drag the icon, or type coordinates */
+function refineEnd(){if(refM){map.removeLayer(refM);refM=null}refId=null}
+function setRefInputs(lat,lon){const a=$('#rla'),b=$('#rlo');if(a)a.value=lat.toFixed(6);if(b)b.value=lon.toFixed(6)}
+function refineStart(id){
+  const o=find(id);if(!o||(LAYERS[o.layer]||{}).trail)return;
+  refineEnd();
+  if(curTab!=='explore'){showTab('explore')}
+  setMode('pan');
+  const t=tOf(o);TON[t.id]=true;ensure();refresh();
+  if(!map.getPane('refine'))map.createPane('refine').style.zIndex=700;
+  map.setView([o.lat,o.lon],Math.max(map.getZoom(),17));map.invalidateSize();map.panBy([0,90],{animate:false});
+  refM=L.marker([o.lat,o.lon],{pane:'refine',draggable:true,icon:L.divIcon({className:'',html:'<div class="rfm">'+ib(t.e,t.c,38)+'</div>',iconSize:[38,38],iconAnchor:[19,19]})}).addTo(map);
+  refM.on('drag',()=>{const p=refM.getLatLng();setRefInputs(p.lat,p.lng)});
+  const m=S.meta[id],moved=m&&m.pl;
+  refBusy=true;
+  sheet(`<b>Refine location</b><small>${esc(o.name)}. Drag the icon on the map, or type coordinates.</small>
+  <div class="row"><input id="rla" inputmode="decimal" placeholder="Latitude" value="${o.lat.toFixed(6)}" style="flex:1;margin:0"><input id="rlo" inputmode="decimal" placeholder="Longitude" value="${o.lon.toFixed(6)}" style="flex:1;margin:0"></div>
+  <small>You can paste “48.213289, -114.369776” into either box.</small>
+  <div class="row"><button class="b" data-a="rsave">Save</button><button class="g" data-a="rcancel">Cancel</button>${moved?'<button class="g" data-a="rreset">Back to original</button>':''}</div>`);
+  refBusy=false;refId=id;
+}
+function refTyped(){
+  if(!refM)return;
+  const nums=v=>(String(v).match(/-?\d+(?:\.\d+)?/g)||[]).map(Number);
+  let a=nums($('#rla').value),b=nums($('#rlo').value),lat,lon;
+  if(a.length>=2){lat=a[0];lon=a[1]}else if(b.length>=2){lat=b[0];lon=b[1]}else{lat=a[0];lon=b[0]}
+  if(lat==null||lon==null||Math.abs(lat)>90||Math.abs(lon)>180){say('Those coordinates don’t look right');return}
+  if(lon>0&&lon<180)lon=-lon;   /* western hemisphere, so a missing minus sign is fixed */
+  refM.setLatLng([lat,lon]);setRefInputs(lat,lon);map.panTo([lat,lon]);
 }
 function cuisineCounts(){const m={};for(const o of IDX.food.values()){const c=eff(o).cz||'Other';m[c]=(m[c]||0)+1}return m}
 function cuiChips(a,sel){const cu=cuisineCounts();return CUI_ORDER.filter(c=>cu[c]).map(c=>`<button class="c${sel.has(c)?' on':''}" data-a="${a}" data-c="${esc(c)}" style="font-size:13px">${esc(c)} ${cu[c]}</button>`).join('')}
@@ -676,7 +793,7 @@ function markBar(){
   const sh=$('#sheet');document.querySelectorAll('#tools [data-tool]').forEach(b=>b.classList.toggle('on',sh.style.display==='block'&&sh.dataset.k===b.dataset.tool));
 }
 function showTab(t){
-  curTab=t;curId=null;if(t!=='explore')cleanBack=false;
+  refineEnd();curTab=t;curId=null;if(t!=='explore')cleanBack=false;
   $('#browse').style.display=t==='browse'?'block':'none';
   $('#settings').style.display=t==='settings'?'block':'none';
   $('#tools').style.display=t==='explore'?'flex':'none';
@@ -764,7 +881,7 @@ function revealSheet(){sheet(`<b>Fog</b><div class="ch"><button class="c${S.fogO
   <p style="margin:12px 0 4px"><b>Brush size</b></p><div class="ch">${[150,400,1000].map(m=>`<button class="c${m===brush?' on':''}" data-a="br" data-m="${m}">${labM(m)}</button>`).join('')}</div>`)}
 function styleSheet(){
   sheet(`<b>Map style</b><div class="ch">${Object.keys(BASES).map(k=>`<button class="c${S.base===k?' on':''}" data-a="base" data-k="${k}">${BASES[k].name}</button>`).join('')}</div>
-  <div class="ch"><button class="c${S.lands?' on':''}" data-a="lands">Public lands</button></div>
+  <div class="ch"><button class="c${S.lands?' on':''}" data-a="lands">Public lands</button><button class="c${S.outline!==false?' on':''}" data-a="outline">County outline</button></div>
   <small>Public lands show from zoom 8 and closer, from USGS PAD-US data.</small>`);
   $('#sheet').dataset.k='style';markBar();
 }
@@ -876,14 +993,14 @@ function renderSettings(){
   <textarea id="bk" rows="3" placeholder="Backup text appears here. Paste a backup here to import."></textarea>`;
 }
 function setMode(m){
-  mode=m;settingHome=false;markBar();
+  refineEnd();mode=m;settingHome=false;markBar();
   say(HINTS[m]);
   if(m==='reveal'){map.dragging.disable();cont.style.touchAction='none';revealSheet()}
   else{map.dragging.enable();cont.style.touchAction='';sheet('')}
 }
 
 /* ---------- clean places: missing info and duplicates ---------- */
-let setView='main',cGroup=null,cLimit=40,cDump=0,cOut='',cBusy=false,cStop=false,cStatus='',cKeep={},fixId=null,fixCz=null;
+let setView='main',cGroup=null,cLimit=40,cDump=0,cOut='',cBusy=false,cStop=false,cStatus='',cKeep={},cSel={},cOpen={miss:false,dups:true},fixId=null,fixCz=null;
 const ign=()=>S.ign=S.ign||{},nd=()=>S.nd=S.nd||{};
 const canonCui=(c,name)=>{if(!c)return null;const lab=CUI_ORDER.find(x=>x.toLowerCase()===String(c).toLowerCase());return lab||cuisineOf({cuisine:String(c)},name||'')};
 function nameMissing(o){
@@ -981,32 +1098,37 @@ async function enterClean(){
 }
 const userBits=o=>(o.v?' · ✓ visited':'')+(o.w?' · ★ want':'')+(o.r?' · rated '+o.r:'')+(o.n?' · has notes':'');
 function renderClean(){
-  const {total,miss,dups}=cleanData();
+  const sc=$('#settings').scrollTop,{total,miss,dups}=cleanData();
   const mrow=({o,m})=>{const id=esc(o.id);
     return `<div class="cc"><div class="row" style="margin:0;flex-wrap:nowrap">${ib(tOf(o).e,tOf(o).c,26)}<div style="flex:1;min-width:0"><b style="font-weight:600">${esc(m.includes('name')?'(no name)':o.name)}</b><small style="margin:0">${esc(placeLabel(o))} · missing ${m.join(' and ')}</small></div></div>
     <div class="row" style="margin-top:6px"><button class="b" data-a="cmap" data-id="${id}" style="padding:6px 12px">Show on map</button><button class="g" data-a="cfix" data-id="${id}" style="padding:6px 12px">Enter</button><button class="g" data-a="cign" data-id="${id}" style="padding:6px 12px">Ignore</button></div></div>`};
+  const keeperFor=(g,list)=>list.some(o=>o.id===cKeep[g.key])?cKeep[g.key]:defKeep(list);
   const grow=g=>{
-    const keep=g.items.some(o=>o.id===cKeep[g.key])?cKeep[g.key]:defKeep(g.items),k=esc(g.key);
+    const sel=cSel[g.key]||new Set(),ch=g.items.filter(o=>sel.has(o.id)),k=esc(g.key);
+    const keep=keeperFor(g,ch.length>=2?ch:g.items);
     const far=Math.round(Math.max(...g.items.map(o=>meters(g.items[0],o))));
-    return `<div class="cc">${g.items.map(o=>`<button class="li" data-a="ckeep" data-k="${k}" data-id="${esc(o.id)}"><span>${o.id===keep?'●':'○'}</span><div><b>${esc(o.name)}</b><small>${esc(placeLabel(o))} · ${o.cu?'yours':o.pack?esc((S.packs[o.pack]||{}).name||'list'):'OpenStreetMap'}${userBits(o)}</small></div></button>`).join('')}
-    <small>Tap to choose the one to keep (●). They are within ${Math.round(far*3.281)} ft of each other.</small>
-    <div class="row"><button class="g" data-a="cmapg" data-k="${k}" style="padding:6px 12px">Show on map</button><button class="b" data-a="cmerge" data-k="${k}" style="padding:6px 12px">Merge</button><button class="g" data-a="cdelx" data-k="${k}" style="padding:6px 12px">Delete the others</button><button class="g" data-a="cnodup" data-k="${k}" style="padding:6px 12px">Not duplicates</button></div></div>`};
+    const b=(a,t,cls,dis)=>`<button class="${cls}" data-a="${a}" data-k="${k}" style="padding:6px 12px"${dis?' disabled':''}>${t}</button>`;
+    return `<div class="cc">${g.items.map(o=>`<div class="row" style="margin:0;flex-wrap:nowrap;border-bottom:1px solid var(--ln)"><button class="li" data-a="csel" data-k="${k}" data-id="${esc(o.id)}" style="border:0;grid-template-columns:30px 1fr"><span class="ck${sel.has(o.id)?' on':''}"></span><div><b>${esc(o.name)}</b><small>${esc(placeLabel(o))} · ${o.cu?'yours':o.pack?esc((S.packs[o.pack]||{}).name||'list'):'OpenStreetMap'}${userBits(o)}</small></div></button><button class="g" data-a="ckeep" data-k="${k}" data-id="${esc(o.id)}" style="padding:4px 8px;font-size:12px;white-space:nowrap">${o.id===keep?'● Keeps':'Keep'}</button></div>`).join('')}
+    <small>Tick places, then Merge or Delete them. Merge keeps the ● one. They are within ${Math.round(far*3.281)} ft of each other.</small>
+    <div class="row">${b('cmapg','Show on map','g')}${b('cmerge','Merge'+(ch.length?' ('+ch.length+')':''),'b',ch.length<2)}${b('cmergeg','Merge all','g')}${b('cdel','Delete'+(ch.length?' ('+ch.length+')':''),'g',ch.length<1)}${b('cnodup','Not duplicates','g')}</div></div>`};
+  const sec=(k,t,n)=>`<button class="li" data-a="ctog" data-k="${k}" style="grid-template-columns:24px 1fr;border-bottom:1px solid var(--ln)"><span>${cOpen[k]?'▾':'▸'}</span><div><b style="font-size:16px">${t}</b> <small style="display:inline">${n}</small></div></button>`;
   const ignN=Object.keys(ign()).length;
   $('#settings').innerHTML=`<div class="row" style="margin-top:0"><button class="g" data-a="cback" style="padding:6px 12px">← Settings</button></div>
   <b style="font-size:18px">Clean places</b>
   <small>Nothing changes until you tap a button. Deleted places can be restored from Settings.</small>
   <div class="ch" style="margin-top:6px">${bchip(!cGroup,'cgr','data-k=""','All types')}${GROUPS.map(g=>bchip(cGroup===g.id,'cgr','data-k="'+g.id+'"',ic(g.e,14)+' '+g.n)).join('')}</div>
   ${total?'':'<small>No places are downloaded yet. Download places in Settings first.</small>'}
-  <p><b>Missing info</b> <small style="display:inline">${miss.length} ${miss.length===1?'place':'places'}</small></p>
-  <div class="row"><button class="b" data-a="cexport">${cDump?'Export next 150':'Export for Claude'}</button></div>
+  ${sec('miss','Missing info',miss.length+(miss.length===1?' place':' places'))}
+  ${cOpen.miss?`<div class="row"><button class="b" data-a="cexport">${cDump?'Export next 150':'Export for Claude'}</button></div>
   <small id="cs">${esc(cStatus)}</small>
   ${cOut?`<textarea id="cx" rows="4" readonly>${esc(cOut)}</textarea>`:''}
   <textarea id="cf" rows="2" placeholder="Paste fixes from Claude here"></textarea><div class="row" style="margin-top:0"><button class="g" data-a="capply" style="padding:6px 12px">Apply fixes</button>${ignN?`<button class="g" data-a="cunign" style="padding:6px 12px">Show ${ignN} ignored</button>`:''}</div>
-  ${miss.slice(0,cLimit).map(mrow).join('')}${miss.length>cLimit?'<div class="row"><button class="g" data-a="cmore">Show more</button></div>':''}
-  <p><b>Possible duplicates</b> <small style="display:inline">${dups.length} ${dups.length===1?'group':'groups'}</small></p>
-  <small>Same kind of place, similar name, within about 120 m.</small>
-  ${dups.length>1?'<div class="row"><button class="g" data-a="cmergeall">Merge all '+dups.length+' groups</button></div>':''}
-  ${dups.slice(0,cLimit).map(grow).join('')}${dups.length>cLimit?'<div class="row"><button class="g" data-a="cmore">Show more</button></div>':''}`;
+  ${miss.slice(0,cLimit).map(mrow).join('')}${miss.length>cLimit?'<div class="row"><button class="g" data-a="cmore">Show more</button></div>':''}`:''}
+  ${sec('dups','Possible duplicates',dups.length+(dups.length===1?' group':' groups'))}
+  ${cOpen.dups?`<small>Same kind of place, similar name, within about 120 m.</small>${cOpen.miss?'':`<small id="cs">${esc(cStatus)}</small>`}
+  ${dups.length>1?'<div class="row"><button class="g" data-a="cmergeall">Merge every group ('+dups.length+')</button></div>':''}
+  ${dups.slice(0,cLimit).map(grow).join('')}${dups.length>cLimit?'<div class="row"><button class="g" data-a="cmore">Show more</button></div>':''}`:''}`;
+  $('#settings').scrollTop=sc;
 }
 
 /* actions */
@@ -1072,8 +1194,33 @@ const act={
     cStatus='Applied '+n+' fixes'+(bad?'. '+bad+' places weren’t found.':'.');save();refresh();renderClean();
   },
   ckeep:d=>{cKeep[d.k]=d.id;renderClean()},
-  cmerge:d=>{const g=cleanData().dups.find(x=>x.key===d.k);if(g){mergeGroup(g.items,cKeep[d.k]||defKeep(g.items),true);save();refresh();stats()}renderClean()},
-  cdelx:d=>{const g=cleanData().dups.find(x=>x.key===d.k);if(g){mergeGroup(g.items,cKeep[d.k]||defKeep(g.items),false);save();refresh();stats()}renderClean()},
+  refine:()=>refineStart(curId),
+  rsave:()=>{
+    if(!refM)return;const id=refId,p=refM.getLatLng(),lat=r5(p.lat),lon=r5(p.lng),c=S.pois.find(x=>x.id===id);
+    if(c){c.lat=lat;c.lon=lon}else rec(id).pl=[lat,lon];
+    refineEnd();save();refresh();showPoi(id);
+  },
+  rcancel:()=>{const id=refId;refineEnd();showPoi(id)},
+  rreset:()=>{const id=refId;refineEnd();const m=S.meta[id];if(m)delete m.pl;save();refresh();showPoi(id)},
+  ctog:d=>{cOpen[d.k]=!cOpen[d.k];renderClean()},
+  csel:d=>{const s=cSel[d.k]=cSel[d.k]||new Set();if(s.has(d.id))s.delete(d.id);else s.add(d.id);renderClean()},
+  cmerge:d=>{
+    const g=cleanData().dups.find(x=>x.key===d.k),sel=cSel[d.k]||new Set();if(!g)return;
+    const ch=g.items.filter(o=>sel.has(o.id));if(ch.length<2)return;
+    mergeGroup(ch,ch.some(o=>o.id===cKeep[d.k])?cKeep[d.k]:defKeep(ch),true);
+    delete cSel[d.k];cStatus='Merged '+ch.length+' places into one.';save();refresh();stats();renderClean();
+  },
+  cmergeg:d=>{
+    const g=cleanData().dups.find(x=>x.key===d.k);if(!g)return;
+    mergeGroup(g.items,g.items.some(o=>o.id===cKeep[d.k])?cKeep[d.k]:defKeep(g.items),true);
+    delete cSel[d.k];cStatus='Merged '+g.items.length+' places into one.';save();refresh();stats();renderClean();
+  },
+  cdel:d=>{
+    const g=cleanData().dups.find(x=>x.key===d.k),sel=cSel[d.k]||new Set();if(!g)return;
+    const ch=g.items.filter(o=>sel.has(o.id));if(!ch.length)return;
+    ch.forEach(o=>delPlace(o.id));
+    delete cSel[d.k];cStatus='Deleted '+ch.length+(ch.length===1?' place.':' places.');save();refresh();stats();renderClean();
+  },
   cnodup:d=>{nd()[d.k]=1;save();renderClean()},
   cmergeall:(d,b)=>{
     const gs=cleanData().dups;
@@ -1116,6 +1263,7 @@ const act={
   hidefog:()=>{S.hideFog=!S.hideFog;trailPane();save();refresh();renderSettings()},
   base:d=>{setBase(d.k);save();styleSheet()},
   lands:()=>{S.lands=!S.lands;save();loadLand();styleSheet()},
+  outline:()=>{S.outline=S.outline===false;save();drawCounty();styleSheet()},
   export:()=>{const t=JSON.stringify({s:S,rev:[...rev]});$('#bk').value=t;$('#bk').select();try{navigator.clipboard.writeText(t);say('Backup copied')}catch(e){say('Select all and copy the text')}},
   import:()=>{
     try{
@@ -1142,7 +1290,7 @@ const act={
   }
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&b.tagName!=='SELECT'&&act[b.dataset.a])act[b.dataset.a](b.dataset,b)});
-document.addEventListener('change',e=>{const t=e.target;if(t.tagName==='SELECT'&&act[t.dataset.a])act[t.dataset.a]({...t.dataset,k:t.value,id:t.value,m:t.value,c:t.value},t)});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='rla'||t.id==='rlo'){refTyped();return}if(t.tagName==='SELECT'&&act[t.dataset.a])act[t.dataset.a]({...t.dataset,k:t.value,id:t.value,m:t.value,c:t.value},t)});
 document.addEventListener('input',e=>{
   if(e.target.id==='bq'){bq=e.target.value;bLimit=150;renderList();return}
   if(!curId)return;
