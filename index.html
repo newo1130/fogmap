@@ -45,6 +45,8 @@ p{margin:14px 0 4px}
 .li b{font-weight:600;display:block}
 .li small{margin:0;font-size:12px}
 .li em{font-style:normal;font-weight:600;background:#fff;color:#111;border-radius:10px;padding:1px 8px;font-size:13px}
+#browse{position:absolute;inset:0;z-index:900;background:var(--bg);overflow:auto;padding:10px 12px 16px;display:none;-webkit-overflow-scrolling:touch}
+#browse input{margin-top:0}
 .pin{width:30px;height:30px;border-radius:50%;background:#141a17;border:3px solid var(--c);display:flex;align-items:center;justify-content:center;font-size:15px;position:relative}
 .pin.v{background:var(--c)}
 .pin .ck{position:absolute;top:-8px;right:-8px;width:16px;height:16px;border-radius:50%;background:#2fc85a;color:#fff;font:700 10px/16px sans-serif;text-align:center;font-style:normal;border:1px solid #fff}
@@ -55,13 +57,13 @@ p{margin:14px 0 4px}
 </style></head>
 <body>
 <header id="hud"><span id="st"></span><span id="hint"></span></header>
-<main id="stage"><div id="map"></div><section id="sheet"></section></main>
+<main id="stage"><div id="map"></div><section id="browse"></section><section id="sheet"></section></main>
 <nav id="bar">
 <button data-a="mode" data-m="pan" class="on"><b>✋</b>Explore</button>
 <button data-a="mode" data-m="reveal"><b>🌫️</b>Reveal</button>
 <button data-a="mode" data-m="poi"><b>➕</b>Add</button>
-<button data-a="places"><b>🧭</b>Places</button>
-<button data-a="log"><b>📖</b>Log</button>
+<button data-a="places"><b>🧭</b>Layers</button>
+<button data-a="browse" id="bbtn"><b>📖</b>Browse</button>
 <button data-a="menu"><b>🗺️</b>Map</button>
 <button data-a="loc" id="loc"><b>◎</b>GPS</button>
 </nav>
@@ -90,18 +92,63 @@ const LAYERS={
   mine:{n:'My places',e:'⭐',c:'#f2d13a',min:0,tz:0,local:1}
 };
 const MIG={food:'food',camp:'camp',trail:'hike',water:'water'};
+/* What you see in the app. Each button is one kind of place. src = where its data is stored, sub = which part of that data. */
+const GROUPS=[
+  {id:'food',n:'Food & drink',e:'🍽️',t:[
+    {id:'coffee',n:'Coffee',e:'☕',c:'#c98a4b',src:'coffee'},
+    {id:'bar',n:'Bars',e:'🍺',c:'#b05ce0',src:'bar'},
+    {id:'rest',n:'Restaurants',e:'🍴',c:'#e5533d',src:'food'}]},
+  {id:'camp',n:'Camping',e:'🏕️',t:[
+    {id:'camp',n:'Campgrounds',e:'🏕️',c:'#6fbf4a',src:'camp',sub:'camp'},
+    {id:'rv',n:'RV parks',e:'🚐',c:'#4fa3a5',src:'camp',sub:'rv'}]},
+  {id:'water',n:'Water access',e:'🎣',t:[
+    {id:'fish',n:'Fishing',e:'🎣',c:'#3fa7e0',src:'water',sub:'fish'},
+    {id:'boat',n:'Boat access',e:'⛵',c:'#2d7fd3',src:'water',sub:'boat'},
+    {id:'swim',n:'Swimming',e:'🏊',c:'#46c6d6',src:'water',sub:'swim'},
+    {id:'paddle',n:'Paddle access',e:'🛶',c:'#5a8fe0',src:'water',sub:'paddle'}]},
+  {id:'trails',n:'Trails',e:'🥾',t:[
+    {id:'hike',n:'Hiking',e:'🥾',c:'#1fb5a8',src:'hike'},
+    {id:'mtb',n:'Mountain biking',e:'🚵',c:'#f0812a',src:'mtb'}]},
+  {id:'mine',n:'My places',e:'⭐',t:[{id:'mine',n:'My places',e:'⭐',c:'#f2d13a',src:'mine'}]}
+];
+const TOG={};GROUPS.forEach(g=>g.t.forEach(t=>{t.g=g.id;TOG[t.id]=t}));
+const CUIS=[['Pizza',/pizza/],['Burgers',/burger/],['Mexican',/mexican|tex-mex|taco|burrito|latin|cantina/],['Italian',/italian|pasta/],['Asian',/chinese|japanese|sushi|thai|vietnamese|korean|ramen|asian|noodle|indian|dim_sum|hot_pot|teriyaki/],['Steakhouse',/steak/],['BBQ',/bbq|barbecue|smokehouse/],['Seafood',/seafood|fish|oyster/],['Breakfast & diner',/breakfast|brunch|diner|pancake|waffle/],['Sandwiches & deli',/sandwich|deli|bagel/],['Mediterranean',/mediterranean|greek|middle_eastern|lebanese|turkish|kebab/],['Dessert & bakery',/ice_cream|dessert|bakery|donut|crepe|cake|frozen_yogurt/],['Vegetarian',/vegetarian|vegan/],['European',/french|german|spanish|tapas|european|polish|irish|british/],['American',/american|regional|comfort|wings|chicken|bar_and_grill/]];
+const CNAME=[['Pizza',/pizz/],['Burgers',/burger/],['Mexican',/taco|mexican|cantina|burrito|tortilla/],['Asian',/sushi|thai|chinese|ramen|\bwok\b|asian|teriyaki|\bpho\b|noodle|hibachi/],['Steakhouse',/steak/],['BBQ',/bbq|barbecue|smokehouse/],['Seafood',/seafood|oyster|\bcrab\b/],['Italian',/italian|trattoria|osteria|pasta/],['Breakfast & diner',/diner|breakfast|pancake/],['Sandwiches & deli',/\bdeli\b|sandwich/],['Dessert & bakery',/bakery|ice cream|donut|creamery/]];
+const CUI_ORDER=['American','Pizza','Burgers','Mexican','Italian','Asian','Steakhouse','BBQ','Seafood','Breakfast & diner','Sandwiches & deli','Mediterranean','European','Dessert & bakery','Vegetarian','Other'];
+function cuisineOf(tg,name){
+  const c=String(tg.cuisine||'').toLowerCase();
+  if(c)for(const [g,re] of CUIS)if(re.test(c))return g;
+  const n=String(name||'').toLowerCase();
+  for(const [g,re] of CNAME)if(re.test(n))return g;
+  return 'Other';
+}
+function waterSub(tg){
+  if(tg.leisure==='slipway')return 'boat';
+  if(tg.leisure==='fishing')return 'fish';
+  if(tg.leisure==='swimming_area'||tg.natural==='beach')return 'swim';
+  if(tg.waterway==='access_point'||tg.canoe==='put_in')return 'paddle';
+  return 'fish';
+}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const SM=L.Projection.SphericalMercator;
 
 let S={pois:[],meta:{},view:null,base:'streets',lands:true,hideFog:false,dl:{},home:{lat:48.213289,lon:-114.369776,addr:'117 Cyclone Dr, Kalispell, MT'}}, rev=new Set();
-let mode='pan',brush=400,pLayer='mine',gps=null,watch=null,gpsMarker=null,curId=null,settingHome=false,homeMarker=null,fromLog=false,logTab='v',logSort='rating',logFilter=null;
-const ON={};            /* layer switches. Never saved, so every layer starts off. */
+let mode='pan',brush=400,pLayer='mine',gps=null,watch=null,gpsMarker=null,curId=null,settingHome=false,homeMarker=null,bq='',bStatus='all',bGroup=null,bSubs=new Set(),bCui=new Set(),bSort='name',bDist=0,bLimit=150,bFilt=false,pTog='mine';
+const TON={},CUI=new Set();   /* which buttons are on, and which cuisines. Never saved, so everything starts off. */
+const isOn=k=>Object.values(TOG).some(t=>t.src===k&&TON[t.id]);
+const ON=new Proxy({},{get:(_,k)=>isOn(k)});
+function tOf(o){
+  const k=o.layer||o.k;let f=null;
+  for(const id in TOG){const t=TOG[id];if(t.src!==k)continue;if(!t.sub||t.sub===o.sub)return t;f=f||t}
+  return f||TOG.mine;
+}
 const IDX={};Object.keys(LAYERS).forEach(k=>IDX[k]=new Map());
 
 try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j){S={...S,...j.s};(j.rev||[]).forEach(n=>rev.add(n))}}catch(e){}
 S.pois=(S.pois||[]).map(p=>({...p,cu:1,layer:p.layer||MIG[p.cat]||'mine'}));
 S.meta=S.meta||{};
+if(S.dlv!==5){S.dl={};S.dlv=5}   /* data format changed, so the county needs one fresh download */
 let st;
 function save(){clearTimeout(st);st=setTimeout(()=>{
   Object.keys(S.meta).forEach(k=>{const m=S.meta[k];if(!m.v&&!m.r&&!m.n&&!m.nm&&!m.w&&!m.del)delete S.meta[k]});
@@ -238,7 +285,11 @@ function norm(k,j){
     if(lat==null||lon==null)return;
     const nmv=(el.tags&&el.tags.name)||d.fb;
     if(d.nc&&CHAIN.test(nmv))return;
-    out.push({id:'osm:'+el.type[0]+el.id,name:nmv,lat:r5(lat),lon:r5(lon)});
+    const tg=el.tags||{},r={id:'osm:'+el.type[0]+el.id,name:nmv,lat:r5(lat),lon:r5(lon)};
+    if(k==='food')r.cz=cuisineOf(tg,nmv);
+    else if(k==='camp')r.sub=tg.tourism==='caravan_site'?'rv':'camp';
+    else if(k==='water')r.sub=waterSub(tg);
+    out.push(r);
   });
   return out;
 }
@@ -255,7 +306,7 @@ function addRecs(k,recs){
         it.segs.set(w.id,{pts:w.pts,bb:[s,wst,n,e]});it.len=(it.len||0)+segLen(w.pts);
       });
       if(!it.lat&&it.segs.size){const f=it.segs.values().next().value,m=f.pts[Math.floor(f.pts.length/2)];it.lat=m[0];it.lon=m[1]}
-    }else if(inCounty(r.lat,r.lon)&&!M.has(r.id))M.set(r.id,{id:r.id,layer:k,name:r.name,lat:r.lat,lon:r.lon});
+    }else if(inCounty(r.lat,r.lon)&&!M.has(r.id))M.set(r.id,{id:r.id,layer:k,name:r.name,lat:r.lat,lon:r.lon,sub:r.sub,cz:r.cz});
   });
 }
 const done=new Set(),inflight=new Set(),failedAt={},queue=[];let active=0,retryT=null;
@@ -280,18 +331,21 @@ async function runTask(t){
   inflight.delete(t.key);active--;
   refreshSoon();pump();updStatus();
 }
-const tileKey=(k,tz,x,y)=>'v4:'+k+':'+tz+':'+x+':'+y;
+const tileKey=(k,tz,x,y)=>'v5:'+k+':'+tz+':'+x+':'+y;
 function countyTiles(k){
   const d=LAYERS[k],a=tileOf(COUNTY.n,COUNTY.w,d.tz),c=tileOf(COUNTY.s,COUNTY.e,d.tz),out=[];
   for(let x=a.x;x<=c.x;x++)for(let y=a.y;y<=c.y;y++)out.push({key:tileKey(k,d.tz,x,y),tx:x,ty:y,tz:d.tz});
   return out;
 }
-const loaded={};
-async function loadCached(k){
-  if(loaded[k])return;loaded[k]=1;
-  const ts=countyTiles(k),res=await Promise.all(ts.map(t=>idb('get',t.key)));
-  res.forEach((c,i)=>{if(c&&c.recs){addRecs(k,c.recs);done.add(ts[i].key)}});
-  ensure();refreshSoon();
+const loaded={},ready={};
+function loadCached(k){
+  if(loaded[k])return loaded[k];
+  return loaded[k]=(async()=>{
+    const ts=countyTiles(k),res=await Promise.all(ts.map(t=>idb('get',t.key)));
+    res.forEach((c,i)=>{if(c&&c.recs){addRecs(k,c.recs);done.add(ts[i].key)}});
+    ready[k]=true;ensure();refreshSoon();
+    if(k==='food'&&TON.rest&&$('#gs-food'))placesSheet();
+  })();
 }
 /* download the whole county once so every layer loads instantly after that */
 let dlJob=null,dlMsg='',dlNote='';
@@ -342,7 +396,7 @@ function ensure(){
   Object.keys(LAYERS).forEach(k=>{
     const d=LAYERS[k];
     if(!ON[k]||d.local||z<d.min)return;
-    if(!loaded[k]){loadCached(k);return}
+    if(!ready[k]){loadCached(k);return}
     if(S.dl[k])return;
     const a=tileOf(b.getNorth(),b.getWest(),d.tz),c=tileOf(b.getSouth(),b.getEast(),d.tz);
     if((c.x-a.x+1)*(c.y-a.y+1)>30)return;
@@ -365,12 +419,12 @@ function find(id){
   const c=S.pois.find(p=>p.id===id);if(c)return c;
   const o=rawOf(id);if(o)return eff(o);
   const m=S.meta[id];
-  if(m&&m.lat!=null&&LAYERS[m.ly])return{id,layer:m.ly,name:m.nm||m.n0,lat:m.lat,lon:m.lon,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del};
+  if(m&&m.lat!=null&&LAYERS[m.ly])return{id,layer:m.ly,sub:m.sb,cz:m.cz,name:m.nm||m.n0,lat:m.lat,lon:m.lon,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del};
 }
 function rec(id){
   const c=S.pois.find(p=>p.id===id);if(c)return c;
   const m=S.meta[id]=S.meta[id]||{};
-  if(m.lat==null){const o=rawOf(id);if(o){m.ly=o.layer;m.lat=o.lat;m.lon=o.lon;m.n0=o.name}}
+  if(m.lat==null){const o=rawOf(id);if(o){m.ly=o.layer;m.lat=o.lat;m.lon=o.lon;m.n0=o.name;m.sb=o.sub;m.cz=o.cz}}
   return m;
 }
 
@@ -393,6 +447,8 @@ function refresh(){
     const list=[...IDX[k].values(),...S.pois.filter(p=>p.layer===k)];
     for(const raw of list){
       const o=eff(raw);if(o.del)continue;
+      const tg=tOf(o);if(!TON[tg.id])continue;
+      if(k==='food'&&CUI.size&&!CUI.has(o.cz||'Other'))continue;
       if(d.trail){
         if(raw.len!=null&&raw.len<MIN_TRAIL&&!(o.v||o.w||o.r))continue;
         if(raw.segs){
@@ -400,7 +456,7 @@ function refresh(){
             if(segs>=500)break;
             if(sg.bb[0]>lb.getNorth()||sg.bb[2]<lb.getSouth()||sg.bb[1]>lb.getEast()||sg.bb[3]<lb.getWest())continue;
             segs++;
-            L.polyline(sg.pts,{pane:'trails',renderer:trailR,color:d.c,weight:o.v?4.5:3,opacity:.95,dashArray:o.v?null:'7 6'})
+            L.polyline(sg.pts,{pane:'trails',renderer:trailR,color:tg.c,weight:o.v?4.5:3,opacity:.95,dashArray:o.v?null:'7 6'})
               .on('click',e=>{if(mode!=='pan'||hitAt(e.containerPoint))return;L.DomEvent.stopPropagation(e);showPoi(o.id)}).addTo(lineLayer);
           }
         }
@@ -409,7 +465,7 @@ function refresh(){
       if(S.hideFog&&!rev.has(cellKey(o.lat,o.lon)))continue;
       if(n>=1500)continue;
       n++;
-      vis.push({id:o.id,k,lat:o.lat,lon:o.lon,name:o.name,v:o.v,w:o.w,r:o.r});
+      vis.push({id:o.id,k,sub:o.sub,lat:o.lat,lon:o.lon,name:o.name,v:o.v,w:o.w,r:o.r});
     }
     counts[k]=n;
   });
@@ -418,7 +474,7 @@ function refresh(){
 const pill=(x,y,w,h)=>{px.beginPath();px.moveTo(x-w/2+h/2,y-h/2);px.lineTo(x+w/2-h/2,y-h/2);px.arc(x+w/2-h/2,y,h/2,-1.5708,1.5708);px.lineTo(x-w/2+h/2,y+h/2);px.arc(x-w/2+h/2,y,h/2,1.5708,4.7124);px.closePath()};
 function badge(x,y,col,ch){px.beginPath();px.arc(x,y,7.5,0,6.2832);px.fillStyle=col;px.fill();px.lineWidth=1.2;px.strokeStyle='#fff';px.stroke();px.font='700 9px sans-serif';px.fillStyle='#fff';px.fillText(ch,x,y+.5)}
 function drawIcon(p){
-  const o=p.o,d=LAYERS[o.k],x=p.x,y=p.y;
+  const o=p.o,d=tOf({layer:o.k,sub:o.sub}),x=p.x,y=p.y;
   px.beginPath();px.arc(x,y,13,0,6.2832);px.fillStyle=o.v?d.c:'#141a17';px.fill();px.lineWidth=3;px.strokeStyle=d.c;px.stroke();
   px.font='14px sans-serif';px.fillStyle='#fff';px.fillText(d.e,x,y+1);
   if(o.v)badge(x+10,y-10,'#2fc85a','✓');else if(o.w)badge(x-10,y-10,'#2f7bff','★');
@@ -427,7 +483,7 @@ function drawIcon(p){
 }
 function drawCluster(g){
   let cx=0,cy=0;g.forEach(p=>{cx+=p.x;cy+=p.y});cx/=g.length;cy/=g.length;
-  const ks=new Set(g.map(p=>p.o.k)),col=ks.size===1?LAYERS[[...ks][0]].c:'#e8a317',r=14+Math.min(10,Math.log2(g.length)*3);
+  const ks=new Set(g.map(p=>tOf({layer:p.o.k,sub:p.o.sub}).id)),col=ks.size===1?TOG[[...ks][0]].c:'#e8a317',r=14+Math.min(10,Math.log2(g.length)*3);
   px.beginPath();px.arc(cx,cy,r+4,0,6.2832);px.fillStyle=col+'55';px.fill();
   px.beginPath();px.arc(cx,cy,r,0,6.2832);px.fillStyle=col;px.fill();px.lineWidth=2;px.strokeStyle='#fff';px.stroke();
   px.font='700 13px Oswald,sans-serif';px.lineWidth=3;px.strokeStyle='#000';px.strokeText(String(g.length),cx,cy+1);px.fillStyle='#fff';px.fillText(String(g.length),cx,cy+1);
@@ -468,11 +524,13 @@ map.on('moveend',()=>{
   ensure();refreshSoon();
 });
 function updStatus(){
-  const z=map.getZoom();
-  Object.keys(LAYERS).forEach(k=>{
-    const el=$('#ls-'+k);if(!el)return;
-    const d=LAYERS[k];
-    el.textContent=!ON[k]?'Off':!d.local&&!inCounty(map.getCenter().lat,map.getCenter().lng)?'Outside Flathead County':z<d.min?'Zoom in to load':[...inflight].some(x=>x.split(':')[1]===k)?'Loading…':counts[k]+' nearby';
+  const z=map.getZoom(),c=map.getCenter(),out=!inCounty(c.lat,c.lng);
+  GROUPS.forEach(g=>{
+    const el=$('#gs-'+g.id);if(!el)return;
+    const srcs=[...new Set(g.t.filter(t=>TON[t.id]).map(t=>t.src))];
+    if(!srcs.length){el.textContent='';return}
+    if(g.id==='mine'){el.textContent=(counts.mine||0)+' nearby';return}
+    el.textContent=out?'Outside Flathead County':srcs.some(k=>z<LAYERS[k].min)?'Zoom in to load':srcs.some(k=>[...inflight].some(x=>x.split(':')[1]===k))?'Loading…':srcs.reduce((a,k)=>a+(counts[k]||0),0)+' nearby';
   });
 }
 
@@ -492,58 +550,106 @@ const endP=e=>{ptrs.delete(e.pointerId);if(painting&&!ptrs.size){painting=false;
 cont.addEventListener('pointerup',endP);cont.addEventListener('pointercancel',endP);
 
 /* sheets */
-const layerChips=(sel,act)=>Object.keys(LAYERS).map(k=>`<button class="c${k===sel?' on':''}" data-a="${act}" data-k="${k}">${LAYERS[k].e}</button>`).join('');
+const togChips=(sel,a)=>Object.values(TOG).map(t=>`<button class="c${t.id===sel?' on':''}" data-a="${a}" data-id="${t.id}" title="${esc(t.n)}">${t.e}</button>`).join('');
 function formPoi(lat,lon){
-  pLayer='mine';
-  sheet(`<b>New place</b><input id="pn" placeholder="Name"><small>Layer</small><div class="ch">${layerChips('mine','pl')}</div><div class="row"><button class="b" data-a="savepoi" data-lat="${lat}" data-lon="${lon}">Save place</button><button class="g" data-a="close">Cancel</button></div>`);
+  pTog='mine';
+  sheet(`<b>New place</b><input id="pn" placeholder="Name"><small>Type</small><div class="ch">${togChips('mine','pl')}</div><div class="row"><button class="b" data-a="savepoi" data-lat="${lat}" data-lon="${lon}">Save place</button><button class="g" data-a="close">Cancel</button></div>`);
 }
-function showPoi(id,fl){
+function placeLabel(o){
+  const t=tOf(o);
+  if(o.layer==='mine'&&!o.sub)return 'My places';
+  const g=GROUPS.find(x=>x.id===t.g);
+  return g.n+' · '+t.n+(o.layer==='food'&&o.cz?' · '+o.cz:'');
+}
+function showPoi(id){
   const o=find(id);if(!o)return;
-  curId=id;fromLog=!!fl;const d=LAYERS[o.layer];
-  sheet(`<div class="row" style="margin-top:0"><span style="font-size:24px">${d.e}</span><input id="pnm" value="${esc(o.name)}" style="flex:1;margin:0"></div>
-  <small>${d.n}${o.cu?' · added by you':' · from OpenStreetMap'}</small>
+  curId=id;const t=tOf(o);
+  sheet(`<div class="row" style="margin-top:0"><span style="font-size:24px">${t.e}</span><input id="pnm" value="${esc(o.name)}" style="flex:1;margin:0"></div>
+  <small>${esc(placeLabel(o))}${o.cu?' · added by you':' · from OpenStreetMap'}</small>
   <div class="row"><button class="g${o.v?' on':''}" id="vbtn" data-a="vis">✓ Visited</button><button class="g${o.w?' on':''}" id="wbtn" data-a="want">★ Want to visit</button></div>
   <p>Rating <small style="display:inline">(optional, tap again to clear)</small></p>
   <div class="ch" id="rts">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button class="c${o.r===n?' on':''}" data-a="rate" data-n="${n}">${n}</button>`).join('')}</div>
   <textarea id="pnt" rows="3" placeholder="Notes">${esc(o.n||'')}</textarea>
-  <div class="row"><a class="b" href="https://maps.apple.com/?daddr=${o.lat},${o.lon}&dirflg=d" target="_blank" rel="noopener">Directions</a><button class="g" data-a="del">Delete</button><button class="g" data-a="close">Done</button></div>`);
+  <div class="row"><a class="b" href="https://maps.apple.com/?daddr=${o.lat},${o.lon}&dirflg=d" target="_blank" rel="noopener">Directions</a>${browseOpen()?'<button class="g" data-a="onmap">Show on map</button>':''}<button class="g" data-a="del">Delete</button><button class="g" data-a="close">Done</button></div>`);
 }
+function cuisineCounts(){const m={};for(const o of IDX.food.values()){const c=o.cz||'Other';m[c]=(m[c]||0)+1}return m}
+function cuiChips(a,sel){const cu=cuisineCounts();return CUI_ORDER.filter(c=>cu[c]).map(c=>`<button class="c${sel.has(c)?' on':''}" data-a="${a}" data-c="${esc(c)}" style="font-size:13px">${esc(c)} ${cu[c]}</button>`).join('')}
 function placesSheet(){
-  sheet(`<b>Places</b><small>Every layer starts off. Downloaded places come from OpenStreetMap, so add or edit anything that’s missing.</small>
-  ${dlBlock()}<div class="lg">${Object.keys(LAYERS).map(k=>{const d=LAYERS[k];return `<button class="lb${ON[k]?' on':''}" data-a="lyr" data-k="${k}" style="--c:${d.c}"><span>${d.e}</span><b>${d.n}</b><small id="ls-${k}"></small></button>`}).join('')}</div>`);
+  sheet(`<b>Layers</b><small>Every layer starts off. Places come from OpenStreetMap, so add or edit anything that’s missing.</small>
+  ${dlBlock()}
+  ${GROUPS.map(g=>`<p style="margin:14px 0 2px"><b>${g.e} ${g.n}</b><small id="gs-${g.id}" style="display:inline;margin-left:8px"></small></p>
+  <div class="ch">${g.t.map(t=>`<button class="c${TON[t.id]?' on':''}" data-a="tog" data-id="${t.id}" style="font-size:14px">${t.e} ${t.n}</button>`).join('')}</div>
+  ${g.id==='food'&&TON.rest?(IDX.food.size?`<small>Cuisine. Pick none to show all.</small><div class="ch">${cuiChips('cui',CUI)}</div>`:'<small>Cuisines appear once restaurants finish loading.</small>'):''}`).join('')}`);
   updStatus();
 }
 function syncBtns(r){$('#vbtn').classList.toggle('on',!!r.v);$('#wbtn').classList.toggle('on',!!r.w)}
-const SORTS={rating:'Top rated',low:'Lowest rated',recent:'Recent',near:'Nearest',name:'A–Z',type:'Type'};
 function distMi(o){const a=gps||S.home;return Math.hypot((o.lat-a.lat)*110.54,(o.lon-a.lon)*111.32*Math.cos(a.lat*Math.PI/180))*.6214}
-function logItems(){
-  const out=S.pois.slice();
-  Object.keys(S.meta).forEach(id=>{if(S.meta[id].del)return;const o=find(id);if(o)out.push(o)});
-  return out;
+const browseOpen=()=>$('#browse').style.display==='block';
+function markBar(){document.querySelectorAll('#bar [data-m]').forEach(b=>b.classList.toggle('on',!browseOpen()&&b.dataset.m===mode));$('#bbtn').classList.toggle('on',browseOpen())}
+function hideBrowse(){$('#browse').style.display='none';markBar()}
+function allItems(){
+  const m=new Map();
+  for(const k in IDX)for(const raw of IDX[k].values()){const o=eff(raw);if(!o.del)m.set(o.id,o)}
+  S.pois.forEach(p=>m.set(p.id,p));
+  Object.keys(S.meta).forEach(id=>{if(m.has(id)||S.meta[id].del)return;const o=find(id);if(o)m.set(id,o)});
+  return [...m.values()];
 }
-function logSheet(){
-  const nm=o=>(o.name||'').toLowerCase(),rk=o=>o.r||0;
+const BSORT={name:'A–Z',rating:'Top rated',low:'Lowest rated',recent:'Recent',near:'Nearest'};
+function browseList(){
+  const q=bq.trim().toLowerCase(),nm=o=>(o.name||'').toLowerCase();
   const cmp={
-    rating:(a,b)=>rk(b)-rk(a)||nm(a).localeCompare(nm(b)),
-    low:(a,b)=>(rk(a)||99)-(rk(b)||99)||nm(a).localeCompare(nm(b)),
-    recent:(a,b)=>(b.vd||0)-(a.vd||0),
-    near:(a,b)=>distMi(a)-distMi(b),
     name:(a,b)=>nm(a).localeCompare(nm(b)),
-    type:(a,b)=>a.layer.localeCompare(b.layer)||nm(a).localeCompare(nm(b))
-  }[logSort];
-  const list=logItems().filter(o=>logTab==='v'?o.v:(o.w&&!o.v)).filter(o=>!logFilter||o.layer===logFilter).sort(cmp);
-  const rated=list.filter(o=>o.r),avg=rated.length?(rated.reduce((t,o)=>t+o.r,0)/rated.length).toFixed(1):null;
-  const rows=list.map(o=>{
-    const d=LAYERS[o.layer],bits=[d.n];
-    if(logTab==='v'&&o.vd)bits.push(new Date(o.vd).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}));
-    if(logTab==='w'||logSort==='near')bits.push(distMi(o).toFixed(1)+' mi');
-    return `<button class="li" data-a="open" data-id="${esc(o.id)}"><span>${d.e}</span><div><b>${esc(o.name)}</b><small>${esc(bits.join(' · '))}</small></div>${o.r?`<em>${o.r}</em>`:'<i></i>'}</button>`;
-  }).join('');
-  sheet(`<div class="row" style="margin-top:0"><button class="c${logTab==='v'?' on':''}" data-a="ltab" data-t="v">✓ Visited</button><button class="c${logTab==='w'?' on':''}" data-a="ltab" data-t="w">★ Want to visit</button></div>
-  <small>${list.length} ${list.length===1?'place':'places'}${avg?' · average rating '+avg:''}</small>
-  <div class="ch"><button class="c${!logFilter?' on':''}" data-a="lfilt" data-k="">All</button>${layerChips(logFilter,'lfilt')}</div>
-  <div class="ch">${Object.keys(SORTS).map(k=>`<button class="c${logSort===k?' on':''}" data-a="lsort" data-k="${k}" style="font-size:13px">${SORTS[k]}</button>`).join('')}</div>
-  ${rows||`<small>${logTab==='v'?'Nothing visited yet. Open a place and tap Visited.':'Nothing saved yet. Open a place and tap Want to visit.'}</small>`}`);
+    rating:(a,b)=>(b.r||0)-(a.r||0)||nm(a).localeCompare(nm(b)),
+    low:(a,b)=>(a.r||99)-(b.r||99)||nm(a).localeCompare(nm(b)),
+    recent:(a,b)=>(b.vd||0)-(a.vd||0)||nm(a).localeCompare(nm(b)),
+    near:(a,b)=>distMi(a)-distMi(b)
+  }[bSort];
+  return allItems().filter(o=>{
+    if(!o.lat)return false;
+    if(o.len!=null&&o.len<MIN_TRAIL&&!(o.v||o.w||o.r))return false;
+    if(q&&!nm(o).includes(q)&&!(o.n||'').toLowerCase().includes(q))return false;
+    if(bStatus==='v'&&!o.v)return false;
+    if(bStatus==='w'&&!o.w)return false;
+    if(bStatus==='u'&&o.v)return false;
+    if(bStatus==='r'&&!o.r)return false;
+    const t=tOf(o);
+    if(bGroup&&t.g!==bGroup)return false;
+    if(bSubs.size&&!bSubs.has(t.id))return false;
+    if(bCui.size&&!(o.layer==='food'&&bCui.has(o.cz||'Other')))return false;
+    if(bDist&&distMi(o)>bDist)return false;
+    return true;
+  }).sort(cmp);
+}
+const bchip=(on,a,attrs,label)=>`<button class="c${on?' on':''}" data-a="${a}" ${attrs} style="font-size:13px">${label}</button>`;
+function renderBrowse(){
+  const grp=bGroup?GROUPS.find(g=>g.id===bGroup):null,active=!!(bGroup||bDist||bCui.size||bSubs.size);
+  $('#browse').innerHTML=`<input id="bq" placeholder="Search names and notes" value="${esc(bq)}">
+  <div class="ch">${[['all','All'],['v','✓ Visited'],['w','★ Want to visit'],['u','Not visited'],['r','Rated']].map(([k,l])=>bchip(bStatus===k,'bst','data-k="'+k+'"',l)).join('')}</div>
+  <div class="ch">${Object.keys(BSORT).map(k=>bchip(bSort===k,'bsort','data-k="'+k+'"',BSORT[k])).join('')}</div>
+  <div class="row" style="margin:0 0 6px"><button class="g" data-a="bfilt" style="padding:6px 12px">${bFilt?'Hide filters':'More filters'}${active?' •':''}</button><small id="bsum" style="margin:0"></small></div>
+  ${bFilt?`<div class="ch">${bchip(!bGroup,'bgr','data-k=""','All types')}${GROUPS.map(g=>bchip(bGroup===g.id,'bgr','data-k="'+g.id+'"',g.e+' '+g.n)).join('')}</div>
+  ${grp&&grp.t.length>1?`<div class="ch">${grp.t.map(t=>bchip(bSubs.has(t.id),'bsub','data-id="'+t.id+'"',t.e+' '+t.n)).join('')}</div>`:''}
+  ${bGroup==='food'?`<div class="ch">${cuiChips('bcui',bCui)||'<small>Cuisines appear once restaurants are downloaded.</small>'}</div>`:''}
+  <div class="ch">${[[0,'Any distance'],[5,'Within 5 mi'],[15,'Within 15 mi'],[30,'Within 30 mi']].map(([m,l])=>bchip(bDist===m,'bdist','data-m="'+m+'"',l)).join('')}</div>`:''}
+  <div id="blist"></div>`;
+  renderList();
+}
+function renderList(){
+  const el=$('#blist');if(!el)return;
+  const list=browseList(),show=list.slice(0,bLimit),rated=list.filter(o=>o.r);
+  const avg=rated.length?(rated.reduce((t,o)=>t+o.r,0)/rated.length).toFixed(1):null;
+  const dlAll=Object.keys(LAYERS).filter(k=>!LAYERS[k].local).every(k=>S.dl[k]);
+  $('#bsum').textContent=list.length+(list.length===1?' place':' places')+(avg?' · average rating '+avg:'');
+  el.innerHTML=show.map(o=>{
+    const t=tOf(o),bits=[t.n];
+    if(o.layer==='food'&&o.cz)bits.push(o.cz);
+    bits.push(distMi(o).toFixed(1)+' mi');
+    if(o.v&&o.vd)bits.push(new Date(o.vd).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}));
+    const right=o.r?`<em>${o.r}</em>`:o.v?'<em style="background:#2fc85a;color:#fff">✓</em>':o.w?'<em style="background:#2f7bff;color:#fff">★</em>':'<i></i>';
+    return `<button class="li" data-a="bopen" data-id="${esc(o.id)}"><span>${t.e}</span><div><b>${esc(o.name)}</b><small>${esc(bits.join(' · '))}</small></div>${right}</button>`;
+  }).join('')
+  +(list.length>show.length?`<button class="g" data-a="bmore" style="margin-top:10px;width:100%">Show more (${list.length-show.length} left)</button>`:'')
+  +(!list.length?`<small>${dlAll?'Nothing matches these filters.':'Nothing here yet. Download county data in Layers to browse every place.'}</small>`:!dlAll?'<small style="margin-top:10px">Only places already loaded are listed. Download county data in Layers to list everything.</small>':'');
 }
 function drawHome(){
   if(homeMarker){map.removeLayer(homeMarker);homeMarker=null}
@@ -565,7 +671,7 @@ function menu(){
   <textarea id="bk" rows="3" placeholder="Backup text appears here. Paste a backup here to import."></textarea>`);
 }
 function setMode(m){
-  mode=m;settingHome=false;
+  mode=m;settingHome=false;hideBrowse();
   document.querySelectorAll('#bar [data-m]').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
   say(HINTS[m]);
   if(m==='reveal'){map.dragging.disable();cont.style.touchAction='none';revealSheet()}
@@ -575,31 +681,43 @@ function setMode(m){
 /* actions */
 const act={
   mode:d=>setMode(d.m),
-  close:()=>{const f=fromLog;curId=null;if(f){fromLog=false;logSheet()}else sheet('')},
-  menu,places:placesSheet,
-  log:()=>{setMode('pan');logSheet()},
-  ltab:d=>{logTab=d.t;logSheet()},
-  lsort:d=>{logSort=d.k;logSheet()},
-  lfilt:d=>{logFilter=d.k||null;logSheet()},
-  open:d=>{const o=find(d.id);if(!o)return;ON[o.layer]=true;map.setView([o.lat,o.lon],Math.max(map.getZoom(),15));ensure();refresh();showPoi(d.id,true)},
+  close:()=>{curId=null;sheet('');if(browseOpen())renderBrowse()},
+  menu:()=>{hideBrowse();menu()},
+  places:()=>{hideBrowse();placesSheet()},
+  browse:()=>{
+    sheet('');curId=null;$('#browse').style.display='block';markBar();renderBrowse();
+    Promise.all(Object.keys(LAYERS).filter(k=>!LAYERS[k].local).map(loadCached)).then(()=>{if(browseOpen())renderBrowse()});
+  },
+  bst:d=>{bStatus=d.k;bLimit=150;renderBrowse()},
+  bgr:d=>{bGroup=d.k||null;bSubs.clear();bCui.clear();bLimit=150;renderBrowse()},
+  bsub:d=>{if(bSubs.has(d.id))bSubs.delete(d.id);else bSubs.add(d.id);bLimit=150;renderBrowse()},
+  bcui:d=>{if(bCui.has(d.c))bCui.delete(d.c);else bCui.add(d.c);bLimit=150;renderBrowse()},
+  bsort:d=>{bSort=d.k;bLimit=150;renderBrowse()},
+  bdist:d=>{bDist=+d.m;bLimit=150;renderBrowse()},
+  bfilt:()=>{bFilt=!bFilt;renderBrowse()},
+  bmore:()=>{bLimit+=150;renderList()},
+  bopen:d=>showPoi(d.id),
+  onmap:()=>{const o=find(curId);if(!o)return;TON[tOf(o).id]=true;hideBrowse();map.setView([o.lat,o.lon],Math.max(map.getZoom(),15));ensure();refresh();showPoi(curId)},
+  tog:d=>{TON[d.id]=!TON[d.id];ensure();refresh();placesSheet()},
+  cui:d=>{if(CUI.has(d.c))CUI.delete(d.c);else CUI.add(d.c);refresh();placesSheet()},
   gohome:()=>{sheet('');map.setView([S.home.lat,S.home.lon],15)},
   sethome:()=>{sheet('');settingHome=true;say('Tap the map to place home')},
   br:d=>{brush=+d.m;revealSheet()},
-  pl:d=>{pLayer=d.k;document.querySelectorAll('#sheet .c').forEach(b=>b.classList.toggle('on',b.dataset.k===d.k))},
+  pl:d=>{pTog=d.id;document.querySelectorAll('#sheet .c').forEach(b=>b.classList.toggle('on',b.dataset.id===d.id))},
   savepoi:d=>{
-    S.pois.push({id:'u'+Date.now(),cu:1,name:($('#pn').value||'Untitled').trim(),layer:pLayer,lat:+d.lat,lon:+d.lon,v:0});
-    ON[pLayer]=true;save();sheet('');refresh();ensure();
+    const t=TOG[pTog]||TOG.mine;
+    S.pois.push({id:'u'+Date.now(),cu:1,name:($('#pn').value||'Untitled').trim(),layer:t.src,sub:t.sub,lat:+d.lat,lon:+d.lon,v:0});
+    TON[t.id]=true;save();sheet('');refresh();ensure();
   },
   dlall:()=>{dlNote='';downloadAll(Object.keys(S.dl).length>0&&Object.keys(LAYERS).filter(k=>!LAYERS[k].local).every(k=>S.dl[k]));placesSheet()},
   dlstop:()=>{if(dlJob)dlJob.stop=true},
-  lyr:d=>{ON[d.k]=!ON[d.k];ensure();refresh();placesSheet()},
   vis:()=>{const r=rec(curId);r.v=r.v?0:1;if(r.v){r.vd=Date.now();r.w=0}else r.vd=0;syncBtns(r);save();refreshSoon()},
   want:()=>{const r=rec(curId);r.w=r.w?0:1;if(r.w){r.v=0;r.vd=0}syncBtns(r);save();refreshSoon()},
   rate:d=>{const r=rec(curId),n=+d.n;r.r=r.r===n?0:n;document.querySelectorAll('#rts .c').forEach(b=>b.classList.toggle('on',+b.dataset.n===r.r));save();refreshSoon()},
   del:(d,b)=>{
     if(!b.dataset.s){b.dataset.s=1;b.textContent='Tap again to delete';return}
     if(S.pois.some(p=>p.id===curId))S.pois=S.pois.filter(p=>p.id!==curId);else rec(curId).del=1;
-    curId=null;save();sheet('');refresh();
+    curId=null;save();sheet('');refresh();if(browseOpen())renderBrowse();
   },
   restore:()=>{Object.keys(S.meta).forEach(k=>{delete S.meta[k].del});save();refresh();menu()},
   hidefog:()=>{S.hideFog=!S.hideFog;trailPane();save();refresh();menu()},
@@ -609,7 +727,8 @@ const act={
   import:()=>{
     try{
       const j=JSON.parse($('#bk').value);
-      S={...S,...j.s};rev=new Set(j.rev||[]);
+      const dl=S.dl,dlv=S.dlv;
+      S={...S,...j.s};S.dl=dl;S.dlv=dlv;rev=new Set(j.rev||[]);
       S.pois=(S.pois||[]).map(p=>({...p,cu:1,layer:p.layer||MIG[p.cat]||'mine'}));S.meta=S.meta||{};
       save();setBase(S.base);trailPane();drawFog();loadLand();refresh();say('Backup imported');
     }catch(e){say('That isn’t a valid backup')}
@@ -631,6 +750,7 @@ const act={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&act[b.dataset.a])act[b.dataset.a](b.dataset,b)});
 document.addEventListener('input',e=>{
+  if(e.target.id==='bq'){bq=e.target.value;bLimit=150;renderList();return}
   if(!curId)return;
   if(e.target.id==='pnm'){const r=rec(curId);if(S.pois.some(p=>p.id===curId))r.name=e.target.value;else r.nm=e.target.value;save();refreshSoon()}
   else if(e.target.id==='pnt'){rec(curId).n=e.target.value;save()}
