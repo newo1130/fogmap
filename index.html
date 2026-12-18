@@ -102,6 +102,8 @@ select{font-size:16px;text-overflow:ellipsis}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 const CELL=60, KEY='flatheadFog2', COUNTY_KM2=13613;
+/* sync service (Supabase). Filled in once the project exists. */
+const SYNC_URL='https://odvqtjcgfmuotzhvqyxt.supabase.co',SYNC_KEY='sb_publishable_fo5MHz77hvFXR4xaJXkLnQ_K3xxL9vL';
 const LAND='https://services.arcgis.com/v01gqwM5QqNysAAi/ArcGIS/rest/services/Manager_Name_PADUS/FeatureServer/0/query';
 const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 let lastErr='';
@@ -226,7 +228,9 @@ let st;
 function save(){clearTimeout(st);st=setTimeout(()=>{
   Object.keys(S.meta).forEach(k=>{const m=S.meta[k];if(!m.v&&!m.r&&!m.n&&!m.nm&&!m.cx&&!m.w&&!m.del&&!m.pl)delete S.meta[k]});
   try{localStorage.setItem(KEY,JSON.stringify({s:S,rev:[...rev]}))}catch(e){say('Storage is full. Export a backup.')}
+  if(SY.code&&SYNC_URL){if(skipSync)skipSync=false;else syncSoon()}
 },300)}
+let SY=(()=>{try{return JSON.parse(localStorage.getItem('fogSync1'))||{}}catch(e){return{}}})(),syncing=false,syncBusy=false,syncMsg='',syArm=false,skipSync=false,syT=0;
 let refM=null,refId=null,refBusy=false,COUNTY_LINES=null,COUNTY_PIP=null,countyLine=null,statN=-1,statIn=0;const inMemo=new Map();
 const say=t=>$('#hint').textContent=t;
 const sheet=h=>{if(refId&&!refBusy)refineEnd();const s=$('#sheet');s.innerHTML=h;s.style.display=h?'block':'none';s.dataset.k='';try{markBar()}catch(e){}};
@@ -345,7 +349,8 @@ function setCounty(rings){
 }
 let cntyMsg='';
 const geoRings=g=>{const ps=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[],out=[];ps.forEach(p=>p.forEach(r=>out.push(r.map(c=>[c[1],c[0]]))));return out};
-const goodRings=rs=>{const all=[].concat(...rs);return all.length>20&&all.every(p=>p[0]>47.4&&p[0]<49.2&&p[1]>-115.3&&p[1]<-113)};
+const ringInfo=rs=>{const all=[].concat(...rs);if(!all.length)return'no shapes';const la=all.map(p=>p[0]),lo=all.map(p=>p[1]);return all.length+' points, lat '+Math.min(...la).toFixed(2)+' to '+Math.max(...la).toFixed(2)+', lon '+Math.min(...lo).toFixed(2)+' to '+Math.max(...lo).toFixed(2)};
+const goodRings=rs=>{const all=[].concat(...rs);return all.length>20&&all.every(p=>p[0]>46.5&&p[0]<49.3&&p[1]>-116.5&&p[1]<-112)};
 async function countyFromCounty(){
   const u='https://maps.flathead.mt.gov/server/rest/services/Hosted/Flathead_County_Boundary_Public_View/FeatureServer/0/query?'+new URLSearchParams({where:'1=1',outFields:'*',outSR:4326,maxAllowableOffset:.0005,geometryPrecision:5,f:'geojson'});
   const j=await (await fetch(u)).json(),rs=[];
@@ -365,7 +370,7 @@ async function loadCounty(retry){
     try{
       const rings=(await fn()).map(simpRing);
       if(goodRings(rings)){try{localStorage.setItem('flCounty2',JSON.stringify(rings))}catch(e){}cntyMsg='';setCounty(rings);if($('#sheet').dataset.k==='style')styleSheet();return}
-      why.push(nm+': unexpected data');
+      why.push(nm+': unexpected data ('+ringInfo(rings)+')');
     }catch(e){why.push(nm+': '+(lastErr||e.message||'failed'))}
   }
   cntyMsg='Couldn’t download the county outline ('+why.join('; ')+').';
@@ -767,6 +772,90 @@ function showPoi(id){
   ${o.layer==='drive'?'<div class="row"><button class="g" data-a="dedit">Edit route</button></div>':(LAYERS[o.layer]||{}).trail?'':'<div class="row"><button class="g" data-a="refine">Refine location</button></div>'}
   <div class="row"><a class="b" href="${driveHref(o)}" target="_blank" rel="noopener">Directions</a>${browseOpen()?'<button class="g" data-a="onmap">Show on map</button>':''}<button class="g" data-a="del">Delete</button><button class="g" data-a="close">Done</button></div>`);
 }
+/* ---------- sync: pull, merge, push. Fog is combined; places and notes are merged record by record ---------- */
+const sj=o=>o===null||typeof o!=='object'?JSON.stringify(o):Array.isArray(o)?'['+o.map(sj).join(',')+']':'{'+Object.keys(o).filter(k=>o[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+sj(o[k])).join(',')+'}';
+function hsh(t){let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return(4294967296*(2097151&b)+(a>>>0)).toString(36)}
+const hh=o=>hsh(sj(o));
+function merge3(loc,rem,base){
+  const out={},ids=new Set([...Object.keys(loc),...Object.keys(rem),...Object.keys(base)]);
+  for(const id of ids){
+    const l=loc[id],r=rem[id],b=base[id]===undefined?null:base[id],lh=l===undefined?null:hh(l),rh=r===undefined?null:hh(r);
+    let pick;
+    if(lh===rh)pick=l;
+    else if(lh===b)pick=r;
+    else if(rh===b)pick=l;
+    else pick=l!==undefined?l:r;
+    if(pick!==undefined)out[id]=pick;
+  }
+  return out;
+}
+const SYS=['pois','meta','ign','nd','home'];
+const docOf=()=>({pois:Object.fromEntries(S.pois.map(p=>[p.id,p])),meta:S.meta,ign:S.ign||{},nd:S.nd||{},home:{home:S.home}});
+const baseOf=m=>{const b={};SYS.forEach(k=>{b[k]={};for(const id in m[k])b[k][id]=hh(m[k][id])});return b};
+async function gzB64(t){const cs=new CompressionStream('gzip'),w=cs.writable.getWriter();w.write(new TextEncoder().encode(t));w.close();const u=new Uint8Array(await new Response(cs.readable).arrayBuffer());let x='';for(let i=0;i<u.length;i+=8192)x+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(x)}
+async function ungzB64(b){const bin=atob(b),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);const ds=new DecompressionStream('gzip'),w=ds.writable.getWriter();w.write(u);w.close();return await new Response(ds.readable).text()}
+async function fogEncode(set){
+  const a=[...set].sort((x,y)=>x-y);let prev=0;const t=a.map(k=>{const d=(k-prev).toString(36);prev=k;return d}).join(',');
+  if(typeof CompressionStream!=='undefined'){try{return 'z:'+await gzB64(t)}catch(e){}}
+  return 'p:'+t;
+}
+async function fogDecode(str){
+  if(!str)return[];
+  if(str.startsWith('z:')&&typeof DecompressionStream==='undefined')throw new Error('this device is too old to read the shared fog');
+  const t=str.startsWith('z:')?await ungzB64(str.slice(2)):str.slice(2);
+  if(!t)return[];
+  let prev=0;return t.split(',').map(d=>prev+=parseInt(d,36));
+}
+async function rpc(fn,body){
+  const h={'Content-Type':'application/json',apikey:SYNC_KEY};if(!SYNC_KEY.startsWith('sb_'))h.Authorization='Bearer '+SYNC_KEY;
+  const r=await fetch(SYNC_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:h,body:JSON.stringify(body)});
+  if(!r.ok)throw new Error('server '+r.status);
+  return r.json();
+}
+const saveSY=()=>{try{localStorage.setItem('fogSync1',JSON.stringify(SY))}catch(e){}};
+const fmtCode=c=>(c.match(/.{1,4}/g)||[]).join('-');
+const newCode=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789';return[...crypto.getRandomValues(new Uint8Array(24))].map(x=>A[x%31]).join('')};
+function syncUI(){const el=$('#syncb');if(el)el.innerHTML=syncInner()}
+function syncInner(){
+  if(!SYNC_URL)return '<small>Sync isn’t set up yet.</small>';
+  if(!SY.code)return `<small>Share one set of progress between your devices. Make a code on one device, then enter it on the others. Joining merges this device’s progress with the shared progress.</small>
+  <div class="row"><button class="b" data-a="sycreate">Make a sync code</button></div>
+  <div class="row"><input id="syc" placeholder="Or enter a sync code" autocapitalize="characters" autocomplete="off" style="flex:1;margin:0"><button class="g" data-a="syjoin">Join</button></div><small>${esc(syncMsg)}</small>`;
+  return `<small>Sync code. Anyone who has it can see and change your progress.</small>
+  <div class="row"><button class="g" data-a="sycopy" style="font-size:15px;letter-spacing:1px">${fmtCode(SY.code)}</button></div>
+  <small>${esc(syncMsg||(SY.last?'Last synced '+new Date(SY.last).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'Not synced yet'))}</small>
+  <div class="row"><button class="b" data-a="syncnow">Sync now</button><button class="g" data-a="syoff">${syArm?'Tap again to turn off':'Turn off'}</button></div>`;
+}
+const syncBlock=()=>`<p><b>Sync between devices</b></p><div id="syncb">${syncInner()}</div>`;
+const syncSoon=()=>{clearTimeout(syT);syT=setTimeout(()=>syncNow(),45000)};
+function applyMerged(m){
+  S.pois=Object.keys(m.pois).sort().map(id=>m.pois[id]);S.meta=m.meta;S.ign=m.ign;S.nd=m.nd;if(m.home.home)S.home=m.home.home;
+  skipSync=true;save();
+  try{drawFog();stats();refresh();if(browseOpen())renderBrowse();if(curTab==='settings'&&setView==='main')renderSettings()}catch(e){}
+}
+async function syncNow(manual){
+  if(!SY.code||!SYNC_URL||syncBusy)return false;
+  syncBusy=true;syncMsg='Syncing…';syncUI();
+  try{
+    for(let a=0;a<4;a++){
+      const r=await rpc('fog_get',{p_code:SY.code}),rm=(r&&r.meta)||{},rfog=await fogDecode((r&&r.fog)||'');
+      const loc=docOf(),base=SY.base||{},merged={};
+      SYS.forEach(k=>merged[k]=merge3(loc[k],rm[k]||{},base[k]||{}));
+      const before=rev.size;rfog.forEach(k=>rev.add(k));
+      const needPush=!r||sj(merged)!==sj(rm)||rev.size!==new Set(rfog).size;
+      applyMerged(merged);
+      if(needPush){
+        const res=await rpc('fog_put',{p_code:SY.code,p_meta:merged,p_fog:await fogEncode(rev),p_v:r?r.v:null});
+        if(!res.ok){if(res.err==='conflict')continue;throw new Error(res.err||'rejected')}
+      }
+      SY.base=baseOf(merged);SY.last=Date.now();saveSY();syncMsg='';
+      return true;
+    }
+    throw new Error('someone else was syncing at the same time, try again');
+  }catch(e){syncMsg='Couldn’t sync: '+(e.message||'offline?');return false}
+  finally{syncBusy=false;syncUI()}
+}
+
 /* ---------- scenic drives: drop points, snap to roads ---------- */
 const ROUTERS=['https://router.project-osrm.org/route/v1/driving/','https://routing.openstreetmap.de/routed-car/route/v1/driving/'];
 let drv=null,drvT=0,drvSeq=0;
@@ -1010,7 +1099,8 @@ function wakeOff(){try{if(wl)wl.release()}catch(e){}wl=null}
 async function grabScreen(){try{if(dlHold>0&&navigator.wakeLock&&!dwl){dwl=await navigator.wakeLock.request('screen');dwl.addEventListener('release',()=>{dwl=null})}}catch(e){}}
 function holdScreen(){dlHold++;grabScreen()}
 function dropScreen(){dlHold=Math.max(0,dlHold-1);if(!dlHold){try{if(dwl)dwl.release()}catch(e){}dwl=null}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){wakeOn();grabScreen()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){wakeOn();grabScreen();if(SY.code&&Date.now()-(SY.last||0)>20000)syncNow()}});
+setTimeout(()=>{if(SY.code)syncNow()},3000);
 function applySet(k){
   save();
   if(k==='fog')drawFog();
@@ -1087,6 +1177,7 @@ function renderSettings(){
   const sc=(k,opts)=>`<div class="ch">${opts.map(([v,l])=>`<button class="c${String(S.set[k])===String(v)?' on':''}" data-a="set" data-k="${k}" data-v="${v}" style="font-size:13px">${l}</button>`).join('')}</div>`;
   const tg=(on,a,k,l)=>`<button class="c${on?' on':''}" data-a="${a}" data-k="${k}" style="font-size:13px">${l}</button>`;
   $('#settings').innerHTML=`<b style="font-size:18px">Settings</b>
+  ${syncBlock()}
   <p><b>Place sources</b></p><small>Places only show once they’re downloaded. Nothing downloads on its own.</small>
   ${dlBlock()}
   <div style="margin-top:14px"><b style="font-weight:600">Lists</b></div>
@@ -1309,6 +1400,15 @@ const act={
   ckeep:d=>{cKeep[d.k]=d.id;renderClean()},
   refine:()=>refineStart(curId),
   addd:()=>{setMode('drive');driveStart()},
+  sycreate:()=>{SY={code:newCode(),base:{},last:0};saveSY();syncMsg='';syncUI();syncNow(true)},
+  syjoin:()=>{
+    const c=($('#syc').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if(c.length!==24){syncMsg='That code should be 24 letters and numbers.';syncUI();return}
+    SY={code:c,base:{},last:0};saveSY();syncMsg='';syncUI();syncNow(true);
+  },
+  syncnow:()=>syncNow(true),
+  sycopy:()=>{try{navigator.clipboard.writeText(fmtCode(SY.code));say('Sync code copied')}catch(e){say('Press and hold the code to copy it')}},
+  syoff:()=>{if(!syArm){syArm=true;syncUI();setTimeout(()=>{syArm=false;syncUI()},4000);return}syArm=false;SY={};saveSY();syncMsg='';syncUI()},
   dedit:()=>driveEdit(curId),
   dundo:()=>{if(!drv||!drv.pts.length)return;drv.pts.pop();map.removeLayer(drv.mk.pop());driveIcons();if(drv.pts.length<2){drv.line=null;drv.len=0;drv.err='';drawDrv();dStat()}else driveRouteSoon()},
   dclr:()=>{if(!drv)return;drv.mk.forEach(m=>map.removeLayer(m));drv.mk=[];drv.pts=[];drv.line=null;drv.len=0;drv.err='';drawDrv();dStat()},
