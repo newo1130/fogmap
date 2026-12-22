@@ -228,6 +228,7 @@ let mode='pan',brush=400,pLayer='mine',gps=null,watch=null,gpsMarker=null,curId=
 const TON={},CUI=new Set();   /* which buttons are on, and which cuisines. Never saved, so everything starts off. */
 const isOn=k=>Object.values(TOG).some(t=>t.src===k&&TON[t.id]);
 const ON=new Proxy({},{get:(_,k)=>isOn(k)});
+function togsOf(o){const p=tOf(o),r=[p];(o.x||[]).forEach(id=>{const t=TOG[id];if(t&&!r.includes(t))r.push(t)});return r}
 function tOf(o){
   const k=o.layer||o.k;let f=null;
   for(const id in TOG){const t=TOG[id];if(t.src!==k)continue;if(!t.sub||t.sub===o.sub)return t;f=f||t}
@@ -589,13 +590,13 @@ function ensure(){
 }
 
 /* records: your own places live in S.pois, edits to downloaded places live in S.meta */
-function eff(o){if(o.cu)return o;const m=S.meta[o.id]||{};return{...o,lat:m.pl?m.pl[0]:o.lat,lon:m.pl?m.pl[1]:o.lon,name:m.nm||o.name,cz:m.cx||o.cz,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del}}
+function eff(o){if(o.cu)return o;const m=S.meta[o.id]||{};return{...o,lat:m.pl?m.pl[0]:o.lat,lon:m.pl?m.pl[1]:o.lon,name:m.nm||o.name,cz:m.cx||o.cz,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del,x:m.x}}
 function rawOf(id){for(const k in IDX){const o=IDX[k].get(id);if(o)return o}}
 function find(id){
   const c=S.pois.find(p=>p.id===id);if(c)return c;
   const o=rawOf(id);if(o)return eff(o);
   const m=S.meta[id];
-  if(m&&m.lat!=null&&LAYERS[m.ly])return{id,layer:m.ly,sub:m.sb,cz:m.cx||m.cz,name:m.nm||m.n0,lat:m.pl?m.pl[0]:m.lat,lon:m.pl?m.pl[1]:m.lon,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del};
+  if(m&&m.lat!=null&&LAYERS[m.ly])return{id,layer:m.ly,sub:m.sb,cz:m.cx||m.cz,name:m.nm||m.n0,lat:m.pl?m.pl[0]:m.lat,lon:m.pl?m.pl[1]:m.lon,v:m.v,r:m.r,n:m.n,w:m.w,vd:m.vd,del:m.del,x:m.x};
 }
 function rec(id){
   const c=S.pois.find(p=>p.id===id);if(c)return c;
@@ -634,19 +635,22 @@ const px=pinCanvas.getContext('2d');
 let vis=[],hits=[];const lineBB=new WeakMap();
 let rt;const refreshSoon=()=>{clearTimeout(rt);rt=setTimeout(refresh,120)};
 function refresh(){
-  lineLayer.clearLayers();vis=[];
+  lineLayer.clearLayers();vis=[];const seen=new Set(),XR={};
+  const addX=raw=>{const o=eff(raw);if(o.x&&o.x.length&&!o.del)o.x.forEach(id=>{const t=TOG[id];if(t){(XR[t.src]=XR[t.src]||[]).push(raw)}})};
+  S.pois.forEach(addX);Object.keys(S.meta).forEach(id=>{const m=S.meta[id];if(m&&m.x&&m.x.length){const r=rawOf(id);if(r)addX(r)}});
   const z=map.getZoom(),b=map.getBounds().pad(.5),lb=map.getBounds().pad(.5);let segs=0;
   Object.keys(LAYERS).forEach(k=>{
     counts[k]=0;
     const d=LAYERS[k];
     if(!ON[k]||z<d.min)return;
     let n=0;
-    const list=[...IDX[k].values(),...S.pois.filter(p=>p.layer===k)];
+    const list=[...IDX[k].values(),...S.pois.filter(p=>p.layer===k),...(XR[k]||[]).filter(r=>r.layer!==k)];
     for(const raw of list){
       const o=eff(raw);if(o.del)continue;
-      const tg=tOf(o);if(!TON[tg.id])continue;
+      const tgs=togsOf(o),tg=tgs[0];if(!tgs.some(t=>TON[t.id]))continue;
+      if(seen.has(o.id))continue;
       if(S.set.hideVisited&&o.v)continue;
-      if(k==='food'&&CUI.size&&!CUI.has(o.cz||'Other'))continue;
+      if(k==='food'&&tg.id==='rest'&&tgs.length===1&&CUI.size&&!CUI.has(o.cz||'Other'))continue;
       if(k==='drive'&&o.line&&o.line.length>1){
         let bb=lineBB.get(o);if(!bb){bb=[1e9,1e9,-1e9,-1e9];o.line.forEach(p=>{bb[0]=Math.min(bb[0],p[0]);bb[1]=Math.min(bb[1],p[1]);bb[2]=Math.max(bb[2],p[0]);bb[3]=Math.max(bb[3],p[1])});lineBB.set(o,bb)}
         if(!(bb[0]>lb.getNorth()||bb[2]<lb.getSouth()||bb[1]>lb.getEast()||bb[3]<lb.getWest()))
@@ -667,8 +671,8 @@ function refresh(){
       if(!o.lat||!b.contains([o.lat,o.lon]))continue;
       if(S.hideFog&&!S.fogOff&&!rev.has(cellKey(o.lat,o.lon)))continue;
       if(n>=1500)continue;
-      n++;
-      vis.push({id:o.id,k,sub:o.sub,lat:o.lat,lon:o.lon,name:o.name,v:o.v,w:o.w,r:o.r});
+      n++;seen.add(o.id);
+      vis.push({id:o.id,k:o.layer,xs:tgs.length>1?tgs.map(t=>t.id):null,sub:o.sub,lat:o.lat,lon:o.lon,name:o.name,v:o.v,w:o.w,r:o.r});
     }
     counts[k]=n;
   });
@@ -679,8 +683,15 @@ function badge(x,y,col,ch){px.beginPath();px.arc(x,y,7.5,0,6.2832);px.fillStyle=
 function drawIcon(p){
   const o=p.o,d=tOf({layer:o.k,sub:o.sub}),x=p.x,y=p.y;
   px.beginPath();px.arc(x,y,14.5,0,6.2832);px.fillStyle='rgba(0,0,0,.35)';px.fill();
+  const xt=o.xs?o.xs.map(i=>TOG[i]).filter(Boolean):null;
+  if(xt&&xt.length>1){
+    const n=xt.length,A=6.2832/n;
+    xt.forEach((t,i)=>{px.beginPath();px.moveTo(x,y);px.arc(x,y,13,1.5708+i*A,1.5708+(i+1)*A);px.closePath();px.fillStyle=t.c;px.fill()});
+    px.beginPath();px.arc(x,y,13,0,6.2832);px.lineWidth=2.5;px.strokeStyle='#fff';px.stroke();
+    xt.forEach((t,i)=>{const a=1.5708+(i+.5)*A;glyph(t.e,x+6*Math.cos(a),y+6*Math.sin(a),11)});
+  }else{
   px.beginPath();px.arc(x,y,13,0,6.2832);px.fillStyle=d.c;px.fill();px.lineWidth=2.5;px.strokeStyle='#fff';px.stroke();
-  glyph(d.e,x,y,16);
+  glyph(d.e,x,y,16);}
   if(o.v)badge(x+10,y-10,'#2fc85a','✓');else if(o.w)badge(x-10,y-10,'#2f7bff','★');
   if(o.r){const t=String(o.r),w=t.length>1?22:17;pill(x+10,y+11,w,15);px.fillStyle='#fff';px.fill();px.lineWidth=1.5;px.strokeStyle=d.c;px.stroke();px.font='700 10px sans-serif';px.fillStyle='#111';px.fillText(t,x+10,y+11.5)}
   if(S.set.labels&&map.getZoom()>=S.set.labels){px.font='600 11px Oswald,sans-serif';px.lineWidth=3;px.strokeStyle='#000';px.strokeText(o.name,x,y+25);px.fillStyle='#fff';px.fillText(o.name,x,y+25)}
@@ -777,12 +788,19 @@ function placeLabel(o){
   const g=GROUPS.find(x=>x.id===t.g);
   return g.n+' · '+t.n+(o.layer==='food'&&o.cz?' · '+o.cz:'');
 }
+const xOk=t=>t.src!=='mine'&&t.id!=='drive'&&t.id!=='pull';
+function xChips(o){
+  if(o.layer==='mine'||(LAYERS[o.layer]||{}).trail||o.layer==='drive')return '';
+  const p=tOf(o),on=new Set((o.x||[]));
+  return `<small style="margin:8px 0 2px">Also counts as <span style="opacity:.7">(shows on those layers too)</span></small><div class="ch">${Object.values(TOG).filter(t=>xOk(t)&&t.id!==p.id).map(t=>`<button class="c${on.has(t.id)?' on':''}" data-a="xtog" data-id="${t.id}" title="${esc(t.n)}">${ic(t.e,18,t.c)}</button>`).join('')}</div>`;
+}
 function showPoi(id){
   const o=find(id);if(!o)return;
   curId=id;const t=tOf(o);
   sheet(`<div class="row" style="margin-top:0">${ib(t.e,t.c,34)}<input id="pnm" value="${esc(o.name)}" style="flex:1;margin:0"></div>
   <small>${esc(placeLabel(o))}${o.cu?' · added by you':o.pack?' · from '+esc((S.packs[o.pack]||{}).name||'a list'):' · from OpenStreetMap'}</small>${o.pn?`<small>${esc(o.pn)}</small>`:''}
   ${tOf(o).id==='rest'?`<div class="row" style="margin:6px 0 0"><small style="margin:0">Cuisine</small>${sel('pcz',CUI_ORDER.map(c=>[c,c]),o.cz||'Other')}</div>`:''}
+  ${xChips(o)}
   <div class="row"><button class="g${o.v?' on':''}" id="vbtn" data-a="vis">✓ Visited</button><button class="g${o.w?' on':''}" id="wbtn" data-a="want">★ Want to visit</button></div>
   <p>Rating <small style="display:inline">(optional, tap again to clear)</small></p>
   <div class="ch" id="rts">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button class="c${o.r===n?' on':''}" data-a="rate" data-n="${n}">${n}</button>`).join('')}</div>
@@ -1047,9 +1065,9 @@ function browseList(){
     if(bStatus==='w'&&!o.w)return false;
     if(bStatus==='u'&&o.v)return false;
     if(bStatus==='r'&&!o.r)return false;
-    const t=tOf(o);
-    if(bGroup&&t.g!==bGroup)return false;
-    if(bSubs.size&&!bSubs.has(t.id))return false;
+    const ts=togsOf(o);
+    if(bGroup&&!ts.some(t=>t.g===bGroup))return false;
+    if(bSubs.size&&!ts.some(t=>bSubs.has(t.id)))return false;
     if(bCui.size&&!(o.layer==='food'&&bCui.has(o.cz||'Other')))return false;
     if(bDist&&distMi(o)>bDist)return false;
     return true;
@@ -1333,8 +1351,8 @@ function renderClean(){
     const far=Math.round(Math.max(...g.items.map(o=>meters(g.items[0],o))));
     const b=(a,t,cls,dis)=>`<button class="${cls}" data-a="${a}" data-k="${k}" style="padding:6px 12px"${dis?' disabled':''}>${t}</button>`;
     return `<div class="cc">${g.items.map(o=>`<div class="row" style="margin:0;flex-wrap:nowrap;border-bottom:1px solid var(--ln)"><button class="li" data-a="csel" data-k="${k}" data-id="${esc(o.id)}" style="border:0;grid-template-columns:30px 1fr"><span class="ck${sel.has(o.id)?' on':''}"></span><div><b>${esc(o.name)}</b><small>${esc(placeLabel(o))} · ${o.cu?'yours':o.pack?esc((S.packs[o.pack]||{}).name||'list'):'OpenStreetMap'}${userBits(o)}</small></div></button><button class="g" data-a="ckeep" data-k="${k}" data-id="${esc(o.id)}" style="padding:4px 8px;font-size:12px;white-space:nowrap">${o.id===keep?'● Keeps':'Keep'}</button></div>`).join('')}
-    <small>Tick places, then Merge or Delete them. Merge keeps the ● one. They are within ${Math.round(far*3.281)} ft of each other.</small>
-    <div class="row">${b('cmapg','Show on map','g')}${b('cmerge','Merge'+(ch.length?' ('+ch.length+')':''),'b',ch.length<2)}${b('cmergeg','Merge all','g')}${b('cdel','Delete'+(ch.length?' ('+ch.length+')':''),'g',ch.length<1)}${b('cnodup','Not duplicates','g')}</div></div>`};
+    <small>Tick places, then Merge or Delete them. Merge keeps the ● one. Merge as dual keeps one place that counts in both categories. They are within ${Math.round(far*3.281)} ft of each other.</small>
+    <div class="row">${b('cmapg','Show on map','g')}${b('cmerge','Merge'+(ch.length?' ('+ch.length+')':''),'b',ch.length<2)}${b('cmergedual','Merge as dual','g',ch.length<2)}${b('cmergeg','Merge all','g')}${b('cdel','Delete'+(ch.length?' ('+ch.length+')':''),'g',ch.length<1)}${b('cnodup','Not duplicates','g')}</div></div>`};
   const sec=(k,t,n)=>`<button class="li" data-a="ctog" data-k="${k}" style="grid-template-columns:24px 1fr;border-bottom:1px solid var(--ln)"><span>${cOpen[k]?'▾':'▸'}</span><div><b style="font-size:16px">${t}</b> <small style="display:inline">${n}</small></div></button>`;
   const ignN=Object.keys(ign()).length;
   $('#settings').innerHTML=`<div class="row" style="margin-top:0"><button class="g" data-a="cback" style="padding:6px 12px">← Settings</button></div>
@@ -1390,6 +1408,16 @@ const act={
   cign:d=>{const o=find(d.id);if(o)missingOf(o).forEach(f=>ign()[o.id+'|'+f]=1);save();renderClean()},
   cunign:()=>{S.ign={};save();renderClean()},
   cmap:d=>{const o=find(d.id);if(o)showItemsOnMap([o])},
+  xtog:d=>{const r=rec(curId),x=new Set(r.x||[]);if(x.has(d.id))x.delete(d.id);else x.add(d.id);r.x=[...x];if(!r.x.length)delete r.x;save();TON[d.id]=TON[d.id]||false;refresh();showPoi(curId)},
+  cmergedual:d=>{
+    const g=cleanData().dups.find(x=>x.key===d.k),sel=cSel[d.k]||new Set();if(!g)return;
+    const ch=g.items.filter(o=>sel.has(o.id));if(ch.length<2)return;
+    const kid=ch.some(o=>o.id===cKeep[d.k])?cKeep[d.k]:defKeep(ch),k=ch.find(o=>o.id===kid)||ch[0];
+    const ids=new Set(togsOf(k).map(t=>t.id));ch.forEach(o=>togsOf(o).forEach(t=>ids.add(t.id)));
+    mergeGroup(ch,kid,true);
+    const r=rec(k.id),p=tOf(k).id;ids.delete(p);if(ids.size)r.x=[...ids];
+    delete cSel[d.k];cStatus='Merged '+ch.length+' places into one dual-category place.';save();refresh();stats();renderClean();
+  },
   cmapg:d=>{const g=cleanData().dups.find(x=>x.key===d.k);if(g)showItemsOnMap(g.items)},
   cbk:()=>{cleanBack=false;showTab('settings');enterClean()},
   pcz:d=>{if(curId&&d.c){applyFix(curId,{cz:d.c});save();refresh()}},
