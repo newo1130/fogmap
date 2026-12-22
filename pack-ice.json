@@ -1,0 +1,19 @@
+{
+ "name": "Ice cream",
+ "places": [
+  {
+   "name": "Sweet Peaks Ice Cream (Kalispell)",
+   "lat": 48.1935,
+   "lon": -114.3143,
+   "type": "ice",
+   "note": "343 S Main St. APPROX pin - use Refine location."
+  },
+  {
+   "name": "Sweet Peaks Ice Cream (Whitefish)",
+   "lat": 48.4095,
+   "lon": -114.335,
+   "type": "ice",
+   "note": "419 E 3rd St. APPROX pin - use Refine location."
+  }
+ ]
+}

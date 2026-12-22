@@ -1,0 +1,33 @@
+{
+ "name": "Shooting ranges",
+ "places": [
+  {
+   "name": "Les Bauska Target Range (NWMACA)",
+   "lat": 48.266,
+   "lon": -114.347,
+   "type": "shin",
+   "note": "Indoor pistol, 100-yd rifle tube, 30-yd archery. Members only (NWMACA). 1290 Prairie View Rd. APPROX pin - use Refine location."
+  },
+  {
+   "name": "Northwest Shooter",
+   "lat": 48.312,
+   "lon": -114.245,
+   "type": "shin",
+   "note": "Public indoor pistol/rifle/tactical range + gun shop. 32 Western Village Ln, off US-2 (Kalispell side of Columbia Falls). 406-892-0377. APPROX pin - use Refine location."
+  },
+  {
+   "name": "Whitefish Rifle & Pistol Club",
+   "lat": 48.385,
+   "lon": -114.3646,
+   "type": "shout",
+   "note": "Outdoor: covered rifle 100-300 yd, 50-yd pistol bays. 323 Rifle Range Rd off KM Ranch Rd. Open to public, 8am-dusk. 406-314-8149. APPROX pin - use Refine location."
+  },
+  {
+   "name": "Bigfork Gun Club",
+   "lat": 48.0,
+   "lon": -113.97,
+   "type": "shout",
+   "note": "Rifle to 300 yd, pistol bay, shotgun house. Hwy 83, ~3 mi south of the 209 junction. 406-837-3805. VERY APPROX pin - use Refine location."
+  }
+ ]
+}

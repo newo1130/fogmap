@@ -23,13 +23,13 @@ body{background:var(--bg);color:var(--ink);font:400 15px Oswald,'Arial Narrow',s
 #sheet{position:absolute;left:0;right:0;bottom:0;max-height:66%;overflow:auto;background:var(--pn);border-top:2px solid var(--ac);padding:12px;z-index:1000;display:none}
 input,textarea{width:100%;margin:8px 0;padding:10px;border:1px solid var(--ln);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;-webkit-user-select:text;user-select:text}
 .b,.g{border-radius:6px;padding:10px 14px;font:600 15px Oswald,sans-serif;text-decoration:none;display:inline-block;text-align:center;cursor:pointer}
-.b{background:var(--ac);color:#1b1300;border:0}
+.b{background:var(--ac);color:var(--on,#1b1300);border:0}
 .g{background:none;border:1px solid var(--ln);color:var(--ink)}
 .g.on{border-color:#2fc85a;color:#6ff09a;background:#2fc85a22}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
 .ch{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .c{min-width:40px;padding:8px 10px;border:1px solid var(--ln);background:none;border-radius:6px;color:var(--ink);font:inherit;font-size:16px}
-.c.on{border-color:var(--ac);background:#e8a31733}
+.c.on{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 22%,transparent)}
 small{opacity:.75;display:block;margin-top:4px}
 p{margin:14px 0 4px}
 .lg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
@@ -39,7 +39,7 @@ p{margin:14px 0 4px}
 .lb small{margin:0;font-size:12px}
 .lb.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 22%,transparent)}
 .pin .wt{position:absolute;top:-8px;left:-8px;width:16px;height:16px;border-radius:50%;background:#2f7bff;color:#fff;font:700 10px/16px sans-serif;text-align:center;font-style:normal;border:1px solid #fff}
-.home{width:34px;height:34px;border-radius:50%;background:#e8a317;border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 0 0 3px #e8a31766}
+.home{width:34px;height:34px;border-radius:50%;background:var(--ac);border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 0 0 3px #e8a31766}
 .li{display:grid;grid-template-columns:30px 1fr auto;align-items:center;column-gap:10px;width:100%;text-align:left;padding:9px 4px;border:0;border-bottom:1px solid var(--ln);background:none;color:var(--ink);font:inherit}
 .li span{font-size:20px;text-align:center}
 .li b{font-weight:600;display:block}
@@ -114,7 +114,7 @@ const HINTS={pan:'Flathead County',reveal:'Drag to clear the fog',poi:'Tap the m
 const COUNTY={s:47.60,w:-115.05,n:49.0,e:-113.15},MIN_TRAIL=300;
 const inCounty=(lat,lon)=>lat>=COUNTY.s&&lat<=COUNTY.n&&lon>=COUNTY.w&&lon<=COUNTY.e;
 const NC='["brand"!~"."]["brand:wikidata"!~"."]';
-const CHAIN=/\b(starbucks|dutch bros|mcdonald|burger king|wendy'?s|subway|taco bell|taco john|pizza hut|domino'?s|papa john|little caesar|kfc|arby'?s|dairy queen|sonic drive|jack in the box|carl'?s jr|panda express|chipotle|jimmy john|jersey mike|five guys|culver'?s|chick-fil-a|applebee|denny'?s|ihop|village inn|perkins|olive garden|red lobster|outback|buffalo wild wings|hooters|texas roadhouse|golden corral|dunkin|tim hortons|caribou coffee|peet'?s|krispy kreme|baskin|a&w|hardee|panera|qdoba|firehouse subs|jamba|cold stone|wingstop|popeyes|zaxby|red robin|chili'?s|cracker barrel|bob evans|waffle house)/i;
+const CHAIN=/\b(starbucks|dutch bros|mcdonald|burger king|wendy'?s|subway|taco bell|taco john|pizza hut|domino'?s|papa john|little caesar|kfc|arby'?s|dairy queen|sonic drive|jack in the box|carl'?s jr|panda express|chipotle|jimmy john|jersey mike|five guys|culver'?s|chick-fil-a|applebee|denny'?s|ihop|village inn|perkins|olive garden|red lobster|outback|buffalo wild wings|hooters|texas roadhouse|golden corral|dunkin|tim hortons|caribou coffee|peet'?s|krispy kreme|baskin|a&w|hardee|panera|qdoba|firehouse subs|jamba|cold stone|braum'?s|freddy'?s|bruster|marble slab|menchie|rita'?s|carvel|haagen|yogurtland|wingstop|popeyes|zaxby|red robin|chili'?s|cracker barrel|bob evans|waffle house)/i;
 /* POI layers. pt = points from OpenStreetMap, trail = lines grouped by name. min = lowest zoom it loads at, tz = download tile zoom. */
 const LAYERS={
   coffee:{nc:1,n:'Coffee shops',c:'#c98a4b',min:9,tz:8,fb:'Coffee shop',q:b=>`nwr["amenity"="cafe"]${NC}${b};nwr["shop"="coffee"]${NC}${b};`},
@@ -124,7 +124,9 @@ const LAYERS={
   water:{n:'Water access',c:'#3fa7e0',min:9,tz:8,fb:'Water access',q:b=>`nwr["leisure"~"^(slipway|fishing|swimming_area)$"]${b};nwr["waterway"="access_point"]${b};nwr["canoe"="put_in"]${b};nwr["natural"="beach"]${b};`},
   mtb:{n:'MTB trails',c:'#f0812a',min:9,lmin:13,tz:9,trail:1,q:b=>`way["highway"~"^(path|track|cycleway)$"]["name"]["mtb:scale"]${b};way["highway"="path"]["name"]["bicycle"="designated"]${b};`},
   hike:{n:'Hiking trails',c:'#1fb5a8',min:9,lmin:13,tz:9,trail:1,q:b=>`way["highway"~"^(path|footway)$"]["name"]["footway"!~"^(sidewalk|crossing)$"]["bicycle"!="designated"][!"mtb:scale"]${b};`},
-  drive:{n:'Scenic drives',c:'#c06cf2',min:8,tz:0,local:1,fb:'Scenic drive'},
+  ice:{cn:1,n:'Ice cream',c:'#ff8fb8',min:9,tz:8,fb:'Ice cream shop',q:b=>`nwr["amenity"="ice_cream"]${b};nwr["shop"="ice_cream"]${b};`},
+  shoot:{n:'Shooting',c:'#9aa5b1',min:9,tz:8,fb:'Shooting range',q:b=>`nwr["sport"~"^(shooting|clay_shooting)$"]${b};nwr["leisure"="shooting_ground"]${b};nwr["amenity"="shooting_range"]${b};`},
+  drive:{n:'Driving',c:'#c06cf2',min:8,tz:0,local:1,fb:'Scenic drive'},
   mine:{n:'My places',c:'#f2d13a',min:0,tz:0,local:1}
 };
 const MIG={food:'food',camp:'camp',trail:'hike',water:'water'};
@@ -133,7 +135,8 @@ const GROUPS=[
   {id:'food',n:'Food & drink',e:'rest',t:[
     {id:'coffee',n:'Coffee',e:'coffee',c:'#c98a4b',src:'coffee'},
     {id:'bar',n:'Bars',e:'bar',c:'#b05ce0',src:'bar'},
-    {id:'rest',n:'Restaurants',e:'rest',c:'#e5533d',src:'food'}]},
+    {id:'rest',n:'Restaurants',e:'rest',c:'#e5533d',src:'food'},
+    {id:'ice',n:'Ice cream',e:'ice',c:'#ff8fb8',src:'ice'}]},
   {id:'camp',n:'Camping',e:'camp',t:[
     {id:'camp',n:'Campgrounds',e:'camp',c:'#6fbf4a',src:'camp',sub:'camp'},
     {id:'rv',n:'RV parks',e:'rv',c:'#4fa3a5',src:'camp',sub:'rv'}]},
@@ -145,7 +148,14 @@ const GROUPS=[
   {id:'trails',n:'Trails',e:'hike',t:[
     {id:'hike',n:'Hiking',e:'hike',c:'#1fb5a8',src:'hike'},
     {id:'mtb',n:'Mountain biking',e:'mtb',c:'#f0812a',src:'mtb'}]},
-  {id:'drives',n:'Scenic drives',e:'drive',t:[{id:'drive',n:'Scenic drives',e:'drive',c:'#c06cf2',src:'drive'}]},
+  {id:'shoot',n:'Shooting',e:'shoot',t:[
+    {id:'shout',n:'Outdoor ranges',e:'shoot',c:'#9aa5b1',src:'shoot',sub:'out'},
+    {id:'shin',n:'Indoor ranges',e:'shoot',c:'#7f93e0',src:'shoot',sub:'in'},
+    {id:'shspot',n:'Shooting spots',e:'shoot',c:'#c9a66b',src:'shoot',sub:'spot'}]},
+  {id:'drives',n:'Driving',e:'drive',t:[
+    {id:'drive',n:'Scenic drives',e:'drive',c:'#c06cf2',src:'drive',sub:'scenic'},
+    {id:'pull',n:'Pull / launch spots',e:'pull',c:'#ff5d73',src:'drive',sub:'pull'},
+    {id:'drift',n:'Burnout / drift spots',e:'drift',c:'#ffa23a',src:'drive',sub:'drift'}]},
   {id:'mine',n:'My places',e:'mine',t:[{id:'mine',n:'My places',e:'mine',c:'#f2d13a',src:'mine'}]}
 ];
 const TOG={};GROUPS.forEach(g=>g.t.forEach(t=>{t.g=g.id;TOG[t.id]=t}));
@@ -164,6 +174,10 @@ const IC={
   hike:'M2.5 19.5L9 8l4 7 2.5-4 6 8.5z',
   mtb:_C(6,16,3.5)+' '+_C(18,16,3.5)+' M6 16l4-7h5.5l2.5 7 M10 9l3 7 M9 6h3',
   mine:'M12 3l2.6 5.6 6 .7-4.5 4.1 1.3 6L12 16.5 6.6 19.4l1.3-6L3.4 9.3l6-.7z',
+  ice:'M7.5 12h9 M8.5 12l3.5 9 3.5-9 M7.5 12a4.5 4.5 0 0 1 9 0 M12 4.5V6.5',
+  shoot:_C(12,12,9)+' '+_C(12,12,5)+' M12 12h.01',
+  pull:'M5.5 21V3.5 M5.5 4.5h12l-2.5 4 2.5 4h-12',
+  drift:'M12 3c.6 3.6 4.5 5.6 4.5 10a4.5 4.5 0 0 1-9 0c0-2 1-3.6 2-4.6.2 1.8 1 2.6 2 2.6 0-3-1-5.4.5-8z',
   drive:'M8 21L10.5 3 M16 21L13.5 3 M12 5.5v2.5 M12 11v2.5 M12 16.5V19',
   drop:'M12 3.5c4 4.5 6 7.5 6 10.5a6 6 0 0 1-12 0c0-3 2-6 6-10.5z',
   fog:'M7 18.5a4.5 4.5 0 0 1-.8-8.9 6 6 0 0 1 11.5 1.4 3.8 3.8 0 0 1-.7 7.5z',
@@ -206,7 +220,9 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const SM=L.Projection.SphericalMercator;
 
-const SET_DEF={gpsR:150,brush:400,fog:'normal',shade:'normal',labels:14,hideVisited:false,wake:false,start:'last'};
+const THEMES={forest:{bg:'#0d1210',ink:'#eef2ea',pn:'#161d19f2',ln:'#2b3630',ac:'#e8a317',on:'#1b1300'},midnight:{bg:'#0a0f1c',ink:'#e6edfb',pn:'#111a2ff2',ln:'#25324d',ac:'#4da3ff',on:'#04101f'},ember:{bg:'#140c0b',ink:'#f6e9e4',pn:'#1f1311f2',ln:'#3b2521',ac:'#ff6a3d',on:'#1c0800'},light:{bg:'#f3efe6',ink:'#1c2420',pn:'#fcfaf5f2',ln:'#d4cdbd',ac:'#c26a00',on:'#ffffff'}};
+function applyTheme(){const t=THEMES[(S.set||{}).theme]||THEMES.forest,r=document.documentElement.style;r.setProperty('--bg',t.bg);r.setProperty('--ink',t.ink);r.setProperty('--pn',t.pn);r.setProperty('--ln',t.ln);r.setProperty('--ac',t.ac);r.setProperty('--on',t.on)}
+const SET_DEF={theme:'forest',gpsR:150,brush:400,fog:'normal',shade:'normal',labels:14,hideVisited:false,wake:false,start:'last'};
 let S={pois:[],meta:{},set:{},packs:{},view:null,base:'streets',lands:true,hideFog:false,dl:{},home:{lat:48.213289,lon:-114.369776,addr:'117 Cyclone Dr, Kalispell, MT'}}, rev=new Set();
 let mode='pan',brush=400,pLayer='mine',gps=null,watch=null,gpsMarker=null,curId=null,settingHome=false,homeMarker=null,bq='',bStatus='all',bGroup=null,bSubs=new Set(),bCui=new Set(),bSort='name',bDist=0,bLimit=150,bFilt=false,pTog='mine';
 const TON={},CUI=new Set();   /* which buttons are on, and which cuisines. Never saved, so everything starts off. */
@@ -474,9 +490,10 @@ function norm(k,j){
     const lat=el.lat!=null?el.lat:el.center&&el.center.lat,lon=el.lon!=null?el.lon:el.center&&el.center.lon;
     if(lat==null||lon==null)return;
     const nmv=(el.tags&&el.tags.name)||d.fb;
-    if(d.nc&&CHAIN.test(nmv))return;
+    if((d.nc||d.cn)&&CHAIN.test(nmv))return;
     const tg=el.tags||{},r={id:'osm:'+el.type[0]+el.id,name:nmv,lat:r5(lat),lon:r5(lon)};
     if(k==='food')r.cz=cuisineOf(tg,nmv);
+    else if(k==='shoot')r.sub=(tg.indoor==='yes'||/\bindoor\b|underground/i.test(nmv))?'in':'out';
     else if(k==='camp')r.sub=tg.tourism==='caravan_site'?'rv':'camp';
     else if(k==='water')r.sub=waterSub(tg);
     out.push(r);
@@ -564,7 +581,7 @@ async function downloadAll(force){
 function dlBlock(){
   const ks=Object.keys(LAYERS).filter(k=>!LAYERS[k].local),all=ks.every(k=>S.dl[k]);
   const msg=dlJob?dlMsg:dlNote||(all?'Downloaded. Places load instantly, even offline.':'Not downloaded yet.');
-  return `<div style="margin-top:8px"><b style="font-weight:600">OpenStreetMap · Flathead County</b><small>Coffee, bars, restaurants, camping, water access, and trails.</small></div><div class="row"><button class="b" data-a="dlall">${all?'Update':'Download'}</button>${dlJob?'<button class="g" data-a="dlstop">Stop</button>':''}</div><small id="dl">${msg}</small>${dlJob?'<small>Keep the app open. Your screen stays on until it finishes.</small>':''}`;
+  return `<div style="margin-top:8px"><b style="font-weight:600">OpenStreetMap · Flathead County</b><small>Coffee, bars, restaurants, ice cream, camping, water access, shooting ranges, and trails.</small></div><div class="row"><button class="b" data-a="dlall">${all?'Update':'Download'}</button>${dlJob?'<button class="g" data-a="dlstop">Stop</button>':''}</div><small id="dl">${msg}</small>${dlJob?'<small>Keep the app open. Your screen stays on until it finishes.</small>':''}`;
 }
 function ensure(){
   Object.keys(LAYERS).forEach(k=>{if(!LAYERS[k].local&&ON[k]&&!ready[k])loadCached(k)});
@@ -744,18 +761,19 @@ const endP=e=>{ptrs.delete(e.pointerId);if(painting&&!ptrs.size){painting=false;
 cont.addEventListener('pointerup',endP);cont.addEventListener('pointercancel',endP);
 
 /* sheets */
-const togChips=(sel,a)=>Object.values(TOG).filter(t=>t.id!=='drive').map(t=>`<button class="c${t.id===sel?' on':''}" data-a="${a}" data-id="${t.id}" title="${esc(t.n)}">${ic(t.e,18,t.c)}</button>`).join('');
+const togChips=(sel,a)=>Object.values(TOG).filter(t=>t.id!=='drive'&&t.id!=='pull').map(t=>`<button class="c${t.id===sel?' on':''}" data-a="${a}" data-id="${t.id}" title="${esc(t.n)}">${ic(t.e,18,t.c)}</button>`).join('');
 function addSheet(){
-  sheet(`<b>Add</b><small>Tap the map to add a place, or start a scenic drive.</small><div class="row"><button class="b" data-a="addd">${ic('drive',16)} Scenic drive</button><button class="g" data-a="close">Cancel</button></div>`);
+  sheet(`<b>Add</b><small>Tap the map to add a place. Or pick one of these.</small><div class="row"><button class="b" data-a="addd">${ic('drive',16)} Scenic drive</button><button class="b" data-a="addpull">${ic('pull',16)} Pull / launch route</button><button class="b" data-a="adddrift">${ic('drift',16)} Burnout / drift spot</button><button class="g" data-a="close">Cancel</button></div>`);
 }
+let poiPre=null;
 function formPoi(lat,lon){
-  pTog='mine';
-  sheet(`<b>New place</b><input id="pn" placeholder="Name"><small>Type</small><div class="ch">${togChips('mine','pl')}</div><div class="row"><button class="b" data-a="savepoi" data-lat="${lat}" data-lon="${lon}">Save place</button><button class="g" data-a="close">Cancel</button></div>`);
+  pTog=poiPre||'mine';poiPre=null;
+  sheet(`<b>New place</b><input id="pn" placeholder="Name"><small>Type</small><div class="ch">${togChips(pTog,'pl')}</div><div class="row"><button class="b" data-a="savepoi" data-lat="${lat}" data-lon="${lon}">Save place</button><button class="g" data-a="close">Cancel</button></div>`);
 }
 function placeLabel(o){
   const t=tOf(o);
   if(o.layer==='mine'&&!o.sub)return 'My places';
-  if(o.layer==='drive')return 'Scenic drive'+(o.len?' · '+o.len.toFixed(1)+' mi':'');
+  if(o.layer==='drive'&&o.len)return t.n+' · '+o.len.toFixed(1)+' mi';
   const g=GROUPS.find(x=>x.id===t.g);
   return g.n+' · '+t.n+(o.layer==='food'&&o.cz?' · '+o.cz:'');
 }
@@ -769,7 +787,7 @@ function showPoi(id){
   <p>Rating <small style="display:inline">(optional, tap again to clear)</small></p>
   <div class="ch" id="rts">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button class="c${o.r===n?' on':''}" data-a="rate" data-n="${n}">${n}</button>`).join('')}</div>
   <textarea id="pnt" rows="3" placeholder="Notes">${esc(o.n||'')}</textarea>
-  ${o.layer==='drive'?'<div class="row"><button class="g" data-a="dedit">Edit route</button></div>':(LAYERS[o.layer]||{}).trail?'':'<div class="row"><button class="g" data-a="refine">Refine location</button></div>'}
+  ${o.layer==='drive'&&o.wp?'<div class="row"><button class="g" data-a="dedit">Edit route</button></div>':(LAYERS[o.layer]||{}).trail?'':'<div class="row"><button class="g" data-a="refine">Refine location</button></div>'}
   <div class="row"><a class="b" href="${driveHref(o)}" target="_blank" rel="noopener">Directions</a>${browseOpen()?'<button class="g" data-a="onmap">Show on map</button>':''}<button class="g" data-a="del">Delete</button><button class="g" data-a="close">Done</button></div>`);
 }
 /* ---------- sync: pull, merge, push. Fog is combined; places and notes are merged record by record ---------- */
@@ -871,7 +889,7 @@ function dStat(msg){
 function drawDrv(){
   if(!drv)return;
   if(drv.poly){map.removeLayer(drv.poly);drv.poly=null}
-  if(drv.line&&drv.line.length>1)drv.poly=L.polyline(drv.line,{pane:'dline',renderer:drv.rend,color:'#c06cf2',weight:5,opacity:.95,interactive:false}).addTo(map);
+  if(drv.line&&drv.line.length>1)drv.poly=L.polyline(drv.line,{pane:'dline',renderer:drv.rend,color:(drv.sub==='pull'?TOG.pull:TOG.drive).c,weight:5,opacity:.95,interactive:false}).addTo(map);
 }
 function driveIcons(){drv.mk.forEach((m,i)=>m.setIcon(dIcon(i,drv.mk.length)))}
 function driveMk(i){
@@ -881,17 +899,17 @@ function driveMk(i){
 }
 function driveSheet(){
   refBusy=true;
-  sheet(`<b>${drv.id?'Edit scenic drive':'New scenic drive'}</b><small>Tap the map to drop the start, any stops along the way, and the end. Drag a point to move it. The route snaps to roads.</small>
+  sheet(`<b>${drv.id?'Edit route':drv.sub==='pull'?'New pull / launch route':'New scenic drive'}</b><small>Tap the map to drop the start, any stops along the way, and the end. Drag a point to move it. The route snaps to roads.</small>
   <input id="dnm" placeholder="Name this drive" value="${esc(drv.name||'')}">
   <small id="dst"></small>
   <div class="row"><button class="b" data-a="dsave">Save drive</button><button class="g" data-a="dundo">Undo point</button><button class="g" data-a="dclr">Clear</button><button class="g" data-a="dcancel">Cancel</button></div>`);
   refBusy=false;dStat();
 }
-function driveStart(o){
+function driveStart(o,sub){
   driveEnd();
   if(!map.getPane('refine'))map.createPane('refine').style.zIndex=700;
   if(!map.getPane('dline'))map.createPane('dline').style.zIndex=690;
-  drv={id:o?o.id:null,pts:o&&o.wp?o.wp.map(p=>p.slice()):[],name:o?o.name:'',line:o&&o.line?o.line:null,len:o&&o.len||0,mk:[],poly:null,err:'',rend:L.svg({pane:'dline'})};
+  drv={sub:o?(o.sub||'scenic'):(sub||'scenic'),id:o?o.id:null,pts:o&&o.wp?o.wp.map(p=>p.slice()):[],name:o?o.name:'',line:o&&o.line?o.line:null,len:o&&o.len||0,mk:[],poly:null,err:'',rend:L.svg({pane:'dline'})};
   drv.pts.forEach((p,i)=>driveMk(i));
   drawDrv();driveSheet();
   if(drv.line&&drv.line.length>1)map.fitBounds(L.latLngBounds(drv.line),{paddingBottomRight:[20,200],paddingTopLeft:[20,20]});
@@ -942,7 +960,7 @@ function driveEdit(id){
 function refineEnd(){if(refM){map.removeLayer(refM);refM=null}refId=null}
 function setRefInputs(lat,lon){const a=$('#rla'),b=$('#rlo');if(a)a.value=lat.toFixed(6);if(b)b.value=lon.toFixed(6)}
 function refineStart(id){
-  const o=find(id);if(!o||(LAYERS[o.layer]||{}).trail||o.layer==='drive')return;
+  const o=find(id);if(!o||(LAYERS[o.layer]||{}).trail||o.wp)return;
   refineEnd();
   if(curTab!=='explore'){showTab('explore')}
   setMode('pan');
@@ -971,7 +989,7 @@ function refTyped(){
 function cuisineCounts(){const m={};for(const o of IDX.food.values()){const c=eff(o).cz||'Other';m[c]=(m[c]||0)+1}return m}
 function cuiChips(a,sel){const cu=cuisineCounts();return CUI_ORDER.filter(c=>cu[c]).map(c=>`<button class="c${sel.has(c)?' on':''}" data-a="${a}" data-c="${esc(c)}" style="font-size:13px">${esc(c)} ${cu[c]}</button>`).join('')}
 function placesSheet(){
-  sheet(`<b>Layers</b><small>Every layer starts off. Places come from OpenStreetMap, so add or edit anything that’s missing.</small>
+  sheet(`<b>Layers</b> <button class="g" data-a="clearlay" style="float:right;padding:4px 10px;font-size:13px">Clear all layers</button><small>Every layer starts off. Places come from OpenStreetMap, so add or edit anything that’s missing.</small>
   ${Object.keys(LAYERS).filter(k=>!LAYERS[k].local).every(k=>S.dl[k])?'':'<small>Download places in Settings to see them here.</small>'}
   ${GROUPS.map(g=>`<p style="margin:14px 0 2px"><b>${ic(g.e,17)} ${g.n}</b><small id="gs-${g.id}" style="display:inline;margin-left:8px"></small></p>
   <div class="ch">${g.t.map(t=>`<button class="c${TON[t.id]?' on':''}" data-a="tog" data-id="${t.id}" style="font-size:14px">${ic(t.e,16,t.c)} ${t.n}</button>`).join('')}</div>
@@ -1103,7 +1121,8 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 setTimeout(()=>{if(SY.code)syncNow()},3000);
 function applySet(k){
   save();
-  if(k==='fog')drawFog();
+  if(k==='theme')applyTheme();
+  else if(k==='fog')drawFog();
   else if(k==='shade'){clearLand();loadLand()}
   else if(k==='brush')brush=S.set.brush;
   else if(k==='labels'||k==='hideVisited')refresh();
@@ -1186,6 +1205,7 @@ function renderSettings(){
   <p><b>Clean places</b></p><small>Find places with missing info and merge duplicates. You approve every change.</small><div class="row"><button class="b" data-a="cclean">Clean places</button></div>
   <p><b>Home</b></p><small>${esc(S.home.addr||'')}</small><div class="row"><button class="g" data-a="sethome">Move home on the map</button></div>
   <p><b>Open the app on</b></p>${sc('start',[['last','Where I left off'],['home','Home']])}
+  <p><b>Color scheme</b></p>${sc('theme',[['forest','Forest'],['midnight','Midnight'],['ember','Ember'],['light','Light']])}
   <p><b>Fog darkness</b></p>${sc('fog',[['light','Light'],['normal','Normal'],['dark','Dark']])}
   <p><b>GPS reveal radius</b></p><small>How much fog clears around you as you move.</small>${sc('gpsR',[50,150,300].map(m=>[m,labM(m)]))}
   <p><b>Default brush size</b></p>${sc('brush',[150,400,1000].map(m=>[m,labM(m)]))}
@@ -1399,7 +1419,9 @@ const act={
   },
   ckeep:d=>{cKeep[d.k]=d.id;renderClean()},
   refine:()=>refineStart(curId),
-  addd:()=>{setMode('drive');driveStart()},
+  addd:()=>{setMode('drive');driveStart(null,'scenic')},
+  addpull:()=>{setMode('drive');driveStart(null,'pull')},
+  adddrift:()=>{poiPre='drift';sheet('<b>Burnout / drift spot</b><small>Tap the map where the spot is.</small><div class="row"><button class="g" data-a="close">Cancel</button></div>')},
   sycreate:()=>{SY={code:newCode(),base:{},last:0};saveSY();syncMsg='';syncUI();syncNow(true)},
   syjoin:()=>{
     const c=($('#syc').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -1416,11 +1438,11 @@ const act={
   dsave:()=>{
     if(!drv)return;
     if(drv.pts.length<2||!drv.line){dStat('Add at least two points and wait for the road route to appear.');return}
-    const nm=(drv.name||'').trim()||'Scenic drive',line=thinTo(drv.line,40).map(p=>[r5(p[0]),r5(p[1])]);
+    const nm=(drv.name||'').trim()||(drv.sub==='pull'?'Pull / launch spot':'Scenic drive'),line=thinTo(drv.line,40).map(p=>[r5(p[0]),r5(p[1])]);
     let p=drv.id&&S.pois.find(x=>x.id===drv.id);
-    if(p){p.name=nm;p.line=line;p.wp=drv.pts;p.len=drv.len;p.lat=drv.pts[0][0];p.lon=drv.pts[0][1]}
-    else{p={id:'d'+Date.now(),cu:1,name:nm,layer:'drive',lat:drv.pts[0][0],lon:drv.pts[0][1],line,wp:drv.pts,len:drv.len,v:0};S.pois.push(p)}
-    lineBB.delete(p);TON.drive=true;save();setMode('pan');refresh();showPoi(p.id);
+    if(p){p.sub=p.sub||drv.sub;p.name=nm;p.line=line;p.wp=drv.pts;p.len=drv.len;p.lat=drv.pts[0][0];p.lon=drv.pts[0][1]}
+    else{p={id:'d'+Date.now(),cu:1,name:nm,layer:'drive',sub:drv.sub,lat:drv.pts[0][0],lon:drv.pts[0][1],line,wp:drv.pts,len:drv.len,v:0};S.pois.push(p)}
+    lineBB.delete(p);TON[tOf(p).id]=true;save();setMode('pan');refresh();showPoi(p.id);
   },
   rsave:()=>{
     if(!refM)return;const id=refId,p=refM.getLatLng(),lat=r5(p.lat),lon=r5(p.lng),c=S.pois.find(x=>x.id===id);
@@ -1465,6 +1487,7 @@ const act={
   bmore:()=>{bLimit+=150;renderList()},
   bopen:d=>showPoi(d.id),
   onmap:()=>{const id=curId,o=find(id);if(!o)return;TON[tOf(o).id]=true;showTab('explore');map.setView([o.lat,o.lon],Math.max(map.getZoom(),15));ensure();refresh();showPoi(id)},
+  clearlay:()=>{Object.keys(TON).forEach(k=>{TON[k]=false});CUI.clear();refresh();placesSheet()},
   tog:d=>{TON[d.id]=!TON[d.id];ensure();refresh();placesSheet()},
   cui:d=>{if(CUI.has(d.c))CUI.delete(d.c);else CUI.add(d.c);refresh();placesSheet()},
   gohome:()=>{sheet('');map.setView([S.home.lat,S.home.lon],15)},
@@ -1530,6 +1553,6 @@ document.addEventListener('input',e=>{
 /* start: every place layer is off, so nothing is drawn or downloaded until you turn one on */
 ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 document.querySelectorAll('[data-ic]').forEach(e=>{e.innerHTML=ic(e.dataset.ic,+e.dataset.sz||22)});
-drawFog();loadLand();drawHome();refresh();markBar();say(HINTS.pan);
+applyTheme();drawFog();loadLand();drawHome();refresh();markBar();say(HINTS.pan);
 </script>
 </body></html>
