@@ -2,18 +2,65 @@
  "name": "Ice cream",
  "places": [
   {
-   "name": "Sweet Peaks Ice Cream (Kalispell)",
-   "lat": 48.1935,
-   "lon": -114.3143,
+   "name": "Sweet Peaks (Kalispell)",
+   "lat": 48.1975,
+   "lon": -114.3138,
    "type": "ice",
-   "note": "343 S Main St. APPROX pin - use Refine location."
+   "note": "343 S Main St. Huckleberry & Flathead cherry."
   },
   {
-   "name": "Sweet Peaks Ice Cream (Whitefish)",
-   "lat": 48.4095,
-   "lon": -114.335,
+   "name": "Sweet Peaks (Whitefish)",
+   "lat": 48.411,
+   "lon": -114.336,
    "type": "ice",
-   "note": "419 E 3rd St. APPROX pin - use Refine location."
+   "note": "419 E 3rd St."
+  },
+  {
+   "name": "Farm to Table Ice Cream (Kalispell)",
+   "lat": 48.1945,
+   "lon": -114.319,
+   "type": "ice",
+   "note": "Small-batch local flavors."
+  },
+  {
+   "name": "Farm to Table Ice Cream (Columbia Falls)",
+   "lat": 48.371,
+   "lon": -114.181,
+   "type": "ice",
+   "note": "Small-batch local flavors."
+  },
+  {
+   "name": "Sweet Retreat Creamery",
+   "lat": 48.367,
+   "lon": -114.183,
+   "type": "ice",
+   "note": "Columbia Falls. Classic flavors, rotating specials."
+  },
+  {
+   "name": "Somers Sweet & Savory",
+   "lat": 48.08,
+   "lon": -114.226,
+   "type": "ice"
+  },
+  {
+   "name": "Norm's Soda Fountain",
+   "lat": 48.198,
+   "lon": -114.314,
+   "type": "ice",
+   "note": "Old-fashioned soda fountain."
+  },
+  {
+   "name": "Huckleberry Patch",
+   "lat": 48.385,
+   "lon": -113.981,
+   "type": "ice"
+  },
+  {
+   "name": "Clydesdale Creamery",
+   "lat": 48.411,
+   "lon": -114.337,
+   "type": "ice",
+   "note": "Whitefish."
   }
  ]
 }

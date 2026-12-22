@@ -19,16 +19,16 @@
   "id": "shoot",
   "name": "Shooting ranges",
   "desc": "Flathead ranges, indoor & outdoor",
-  "count": 4,
-  "v": 1,
+  "count": 8,
+  "v": 2,
   "file": "pack-shoot.json"
  },
  {
   "id": "ice",
   "name": "Ice cream",
   "desc": "Local ice cream shops",
-  "count": 2,
-  "v": 1,
+  "count": 9,
+  "v": 2,
   "file": "pack-ice.json"
  }
 ]

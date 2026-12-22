@@ -2,32 +2,60 @@
  "name": "Shooting ranges",
  "places": [
   {
-   "name": "Les Bauska Target Range (NWMACA)",
-   "lat": 48.266,
-   "lon": -114.347,
-   "type": "shin",
-   "note": "Indoor pistol, 100-yd rifle tube, 30-yd archery. Members only (NWMACA). 1290 Prairie View Rd. APPROX pin - use Refine location."
-  },
-  {
    "name": "Northwest Shooter",
-   "lat": 48.312,
-   "lon": -114.245,
+   "lat": 48.383,
+   "lon": -114.19,
    "type": "shin",
-   "note": "Public indoor pistol/rifle/tactical range + gun shop. 32 Western Village Ln, off US-2 (Kalispell side of Columbia Falls). 406-892-0377. APPROX pin - use Refine location."
+   "note": "Public indoor pistol/rifle/tactical range + gun shop. 32 Western Village Ln. 406-892-0377."
   },
   {
    "name": "Whitefish Rifle & Pistol Club",
-   "lat": 48.385,
-   "lon": -114.3646,
+   "lat": 48.3647,
+   "lon": -114.3827,
    "type": "shout",
-   "note": "Outdoor: covered rifle 100-300 yd, 50-yd pistol bays. 323 Rifle Range Rd off KM Ranch Rd. Open to public, 8am-dusk. 406-314-8149. APPROX pin - use Refine location."
+   "note": "Covered rifle 100-300 yd, 50-yd pistol. 323 Rifle Range Rd off KM Ranch Rd. 8am-dusk. 406-314-8149."
+  },
+  {
+   "name": "Flathead Valley Clay Target Club",
+   "lat": 48.25,
+   "lon": -114.33,
+   "type": "shout",
+   "note": "Trap/clay targets. 1290 Prairie View Rd. Member/public, hours vary. 406-752-4452."
   },
   {
    "name": "Bigfork Gun Club",
-   "lat": 48.0,
-   "lon": -113.97,
+   "lat": 48.064,
+   "lon": -113.99,
    "type": "shout",
-   "note": "Rifle to 300 yd, pistol bay, shotgun house. Hwy 83, ~3 mi south of the 209 junction. 406-837-3805. VERY APPROX pin - use Refine location."
+   "note": "Rifle to 300 yd, pistol bay, shotgun house. Hwy 83. 406-837-3805."
+  },
+  {
+   "name": "Les Bauska Underground Target Range (NWMACA)",
+   "lat": 48.25,
+   "lon": -114.33,
+   "type": "shin",
+   "note": "Private, membership required. Indoor pistol, 100-yd rifle, 30-yd archery. 1290 Prairie View Rd."
+  },
+  {
+   "name": "Scotty's Shooting Ranch",
+   "lat": 48.07,
+   "lon": -114.22,
+   "type": "shout",
+   "note": "Outdoor range near Kalispell. Call for hours/access: 406-862-3633."
+  },
+  {
+   "name": "Tally Lake gravel pit",
+   "lat": 48.45,
+   "lon": -114.45,
+   "type": "shspot",
+   "note": "Informal outdoor spot. Verify land ownership, fire restrictions and local rules before shooting."
+  },
+  {
+   "name": "Flathead County 4-H Shooting Sports",
+   "lat": 48.2,
+   "lon": -114.31,
+   "type": "shspot",
+   "note": "Program listing (archery/firearms), not a public range. Fairgrounds 265 N Meridian Rd."
   }
  ]
 }
