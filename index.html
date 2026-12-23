@@ -236,15 +236,17 @@ function tOf(o){
 }
 const IDX={};Object.keys(LAYERS).forEach(k=>IDX[k]=new Map());
 
-try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j){S={...S,...j.s};(j.rev||[]).forEach(n=>rev.add(n))}}catch(e){}
+function revPack(){const a=[...rev].sort((x,y)=>x-y);let p=0;return a.map(k=>{const d=(k-p).toString(36);p=k;return d}).join(',')}
+function revUnpack(t){const r=[];if(!t)return r;let p=0;t.split(',').forEach(d=>{p+=parseInt(d,36);r.push(p)});return r}
+try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j){S={...S,...j.s};(j.rev||[]).forEach(n=>rev.add(n));revUnpack(j.rz).forEach(n=>rev.add(n))}}catch(e){}
 S.pois=(S.pois||[]).map(p=>({...p,cu:1,layer:p.layer||MIG[p.cat]||'mine'}));
 S.meta=S.meta||{};
 if(S.dlv!==6){S.dl={};S.dlv=6}   /* data format changed, so the county needs one fresh download */
 S.set={...SET_DEF,...(S.set||{})};brush=S.set.brush;
 let st;
 function save(){clearTimeout(st);st=setTimeout(()=>{
-  Object.keys(S.meta).forEach(k=>{const m=S.meta[k];if(!m.v&&!m.r&&!m.n&&!m.nm&&!m.cx&&!m.w&&!m.del&&!m.pl)delete S.meta[k]});
-  try{localStorage.setItem(KEY,JSON.stringify({s:S,rev:[...rev]}))}catch(e){say('Storage is full. Export a backup.')}
+  Object.keys(S.meta).forEach(k=>{const m=S.meta[k];if(!m.v&&!m.r&&!m.n&&!m.nm&&!m.cx&&!m.w&&!m.del&&!m.pl&&!(m.x&&m.x.length))delete S.meta[k]});
+  try{localStorage.setItem(KEY,JSON.stringify({s:S,rz:revPack()}))}catch(e){say('Phone storage is full ('+Math.round(JSON.stringify(S).length/1024)+' KB of settings, '+rev.size+' fog squares). Tap Settings, then Export, to keep a backup.')}
   if(SY.code&&SYNC_URL){if(skipSync)skipSync=false;else syncSoon()}
 },300)}
 let SY=(()=>{try{return JSON.parse(localStorage.getItem('fogSync1'))||{}}catch(e){return{}}})(),syncing=false,syncBusy=false,syncMsg='',syArm=false,skipSync=false,syT=0;
@@ -386,12 +388,12 @@ async function loadCounty(retry){
   for(const [nm,fn] of [['county server',countyFromCounty],['OpenStreetMap',countyFromOsm]]){
     try{
       const rings=(await fn()).map(simpRing);
-      if(goodRings(rings)){try{localStorage.setItem('flCounty2',JSON.stringify(rings))}catch(e){}cntyMsg='';setCounty(rings);if($('#sheet').dataset.k==='style')styleSheet();return}
+      if(goodRings(rings)){try{localStorage.setItem('flCounty2',JSON.stringify(rings))}catch(e){}cntyMsg='';setCounty(rings);if(['style','layers'].includes($('#sheet').dataset.k))reSheet();return}
       why.push(nm+': unexpected data ('+ringInfo(rings)+')');
     }catch(e){why.push(nm+': '+(lastErr||e.message||'failed'))}
   }
   cntyMsg='Couldn’t download the county outline ('+why.join('; ')+').';
-  if($('#sheet').dataset.k==='style')styleSheet();
+  if(['style','layers'].includes($('#sheet').dataset.k))reSheet();
 }
 function totalPlaces(){
   let t=S.pois.length,rd;try{rd=ready}catch(e){rd={}}
@@ -774,7 +776,7 @@ cont.addEventListener('pointerup',endP);cont.addEventListener('pointercancel',en
 /* sheets */
 const togChips=(sel,a)=>Object.values(TOG).filter(t=>t.id!=='drive'&&t.id!=='pull').map(t=>`<button class="c${t.id===sel?' on':''}" data-a="${a}" data-id="${t.id}" title="${esc(t.n)}">${ic(t.e,18,t.c)}</button>`).join('');
 function addSheet(){
-  sheet(`<b>Add</b><small>Tap the map to add a place. Or pick one of these.</small><div class="row"><button class="b" data-a="addd">${ic('drive',16)} Scenic drive</button><button class="b" data-a="addpull">${ic('pull',16)} Pull / launch route</button><button class="b" data-a="adddrift">${ic('drift',16)} Burnout / drift spot</button><button class="g" data-a="close">Cancel</button></div>`);
+  sheet(`<b>Add</b><small>What are you adding?</small><div class="row"><button class="b" data-a="addplace">Place</button><button class="b" data-a="addroute">Route</button><button class="g" data-a="close">Cancel</button></div>`);
 }
 let poiPre=null;
 function formPoi(lat,lon){
@@ -789,14 +791,17 @@ function placeLabel(o){
   return g.n+' · '+t.n+(o.layer==='food'&&o.cz?' · '+o.cz:'');
 }
 const xOk=t=>t.src!=='mine'&&t.id!=='drive'&&t.id!=='pull';
+let xOpen=false;
 function xChips(o){
   if(o.layer==='mine'||(LAYERS[o.layer]||{}).trail||o.layer==='drive')return '';
   const p=tOf(o),on=new Set((o.x||[]));
-  return `<small style="margin:8px 0 2px">Also counts as <span style="opacity:.7">(shows on those layers too)</span></small><div class="ch">${Object.values(TOG).filter(t=>xOk(t)&&t.id!==p.id).map(t=>`<button class="c${on.has(t.id)?' on':''}" data-a="xtog" data-id="${t.id}" title="${esc(t.n)}">${ic(t.e,18,t.c)}</button>`).join('')}</div>`;
+  const btn=`<div class="row" style="margin:6px 0 0"><button class="g" data-a="xopen" style="padding:6px 12px;font-size:13px">${xOpen?'▾':'▸'} Dual category${on.size?' ('+[...on].map(i=>(TOG[i]||{}).n).filter(Boolean).join(', ')+')':''}</button></div>`;
+  if(!xOpen)return btn;
+  return btn+`<small style="margin:6px 0 2px">Also counts as. It shows on those layers too.</small><div class="ch">${Object.values(TOG).filter(t=>xOk(t)&&t.id!==p.id).map(t=>`<button class="c${on.has(t.id)?' on':''}" data-a="xtog" data-id="${t.id}" title="${esc(t.n)}">${ic(t.e,18,t.c)}</button>`).join('')}</div>`;
 }
 function showPoi(id){
   const o=find(id);if(!o)return;
-  curId=id;const t=tOf(o);
+  if(curId!==id)xOpen=false;curId=id;const t=tOf(o);
   sheet(`<div class="row" style="margin-top:0">${ib(t.e,t.c,34)}<input id="pnm" value="${esc(o.name)}" style="flex:1;margin:0"></div>
   <small>${esc(placeLabel(o))}${o.cu?' · added by you':o.pack?' · from '+esc((S.packs[o.pack]||{}).name||'a list'):' · from OpenStreetMap'}</small>${o.pn?`<small>${esc(o.pn)}</small>`:''}
   ${tOf(o).id==='rest'?`<div class="row" style="margin:6px 0 0"><small style="margin:0">Cuisine</small>${sel('pcz',CUI_ORDER.map(c=>[c,c]),o.cz||'Other')}</div>`:''}
@@ -1009,9 +1014,10 @@ function cuiChips(a,sel){const cu=cuisineCounts();return CUI_ORDER.filter(c=>cu[
 function placesSheet(){
   sheet(`<b>Layers</b> <button class="g" data-a="clearlay" style="float:right;padding:4px 10px;font-size:13px">Clear all layers</button><small>Every layer starts off. Places come from OpenStreetMap, so add or edit anything that’s missing.</small>
   ${Object.keys(LAYERS).filter(k=>!LAYERS[k].local).every(k=>S.dl[k])?'':'<small>Download places in Settings to see them here.</small>'}
-  ${GROUPS.map(g=>`<p style="margin:14px 0 2px"><b>${ic(g.e,17)} ${g.n}</b><small id="gs-${g.id}" style="display:inline;margin-left:8px"></small></p>
-  <div class="ch">${g.t.map(t=>`<button class="c${TON[t.id]?' on':''}" data-a="tog" data-id="${t.id}" style="font-size:14px">${ic(t.e,16,t.c)} ${t.n}</button>`).join('')}</div>
-  ${g.id==='food'&&TON.rest?(IDX.food.size?`<small>Cuisine. Pick none to show all.</small><div class="ch">${cuiChips('cui',CUI)}</div>`:'<small>Cuisines appear once restaurants finish loading.</small>'):''}`).join('')}`);
+  ${overlayHtml()}
+  ${GROUPS.map(g=>{const nOn=g.t.filter(t=>TON[t.id]).length,op=lOpen[g.id];return `<button class="li" data-a="lgrp" data-id="${g.id}" style="grid-template-columns:24px 1fr;border-bottom:1px solid var(--ln);margin-top:8px"><span>${op?'▾':'▸'}</span><div><b style="font-size:16px">${ic(g.e,17)} ${g.n}</b> <small id="gs-${g.id}" style="display:inline;margin-left:6px"></small>${nOn?`<small style="display:inline;margin-left:6px;color:var(--ac)">${nOn} on</small>`:''}</div></button>
+  ${op?`<div class="ch">${g.t.map(t=>`<button class="c${TON[t.id]?' on':''}" data-a="tog" data-id="${t.id}" style="font-size:14px">${ic(t.e,16,t.c)} ${t.n}</button>`).join('')}</div>`:''}
+  ${op&&g.id==='food'&&TON.rest?(IDX.food.size?`<small>Cuisine. Pick none to show all.</small><div class="ch">${cuiChips('cui',CUI)}</div>`:'<small>Cuisines appear once restaurants finish loading.</small>'):''}`}).join('')}`);
   updStatus();
   $('#sheet').dataset.k='layers';markBar();
 }
@@ -1116,11 +1122,15 @@ function setHome(lat,lon){S.home={lat,lon,addr:'Moved by you'};settingHome=false
 function revealSheet(){sheet(`<b>Fog</b><div class="ch"><button class="c${S.fogOff?'':' on'}" data-a="fogset" data-v="on">On</button><button class="c${S.fogOff?' on':''}" data-a="fogset" data-v="off">Off</button></div>
   <small>Off only hides the fog. Everything you’ve revealed is kept and comes back when you turn it on.</small>
   <p style="margin:12px 0 4px"><b>Brush size</b></p><div class="ch">${[150,400,1000].map(m=>`<button class="c${m===brush?' on':''}" data-a="br" data-m="${m}">${labM(m)}</button>`).join('')}</div>`)}
+let lOpen={};
+const reSheet=()=>{if($('#sheet').dataset.k==='layers')placesSheet();else styleSheet()};
+function overlayHtml(){
+  return `<p style="margin:12px 0 2px"><b>Map overlays</b></p><div class="ch"><button class="c${S.lands?' on':''}" data-a="lands" style="font-size:14px">Public lands</button><button class="c${S.outline!==false?' on':''}" data-a="outline" style="font-size:14px">County outline</button></div>
+  <small>Public lands show from zoom 8 and closer (USGS PAD-US).</small>${COUNTY_LINES?'':`<small>${esc(cntyMsg||'The county outline hasn’t loaded yet.')}</small><div class="row"><button class="g" data-a="cretry">Try the county outline again</button></div>`}`;
+}
 function styleSheet(){
   sheet(`<b>Map style</b><div class="ch">${Object.keys(BASES).map(k=>`<button class="c${S.base===k?' on':''}" data-a="base" data-k="${k}">${BASES[k].name}</button>`).join('')}</div>
-  <div class="ch"><button class="c${S.lands?' on':''}" data-a="lands">Public lands</button><button class="c${S.outline!==false?' on':''}" data-a="outline">County outline</button></div>
-  <small>Public lands show from zoom 8 and closer, from USGS PAD-US data.</small>
-  ${COUNTY_LINES?'':`<small>${esc(cntyMsg||'The county outline hasn’t loaded yet.')}</small><div class="row"><button class="g" data-a="cretry">Try the county outline again</button></div>`}`);
+  <small>Public lands and the county outline are now in Layers.</small>`);
   $('#sheet').dataset.k='style';markBar();
 }
 function toggleTool(name,fn){
@@ -1242,8 +1252,19 @@ function setMode(m){
 }
 
 /* ---------- clean places: missing info and duplicates ---------- */
-let setView='main',cGroup=null,cLimit=40,cDump=0,cOut='',cBusy=false,cStop=false,cStatus='',cKeep={},cSel={},cOpen={miss:false,dups:true},fixId=null,fixCz=null;
+let setView='main',cGroup=null,cLimit=40,cDump=0,cOut='',cBusy=false,cStop=false,cStatus='',cKeep={},cSel={},cOpen={miss:false,dups:true,dual:false},fixId=null,fixCz=null;
 const ign=()=>S.ign=S.ign||{},nd=()=>S.nd=S.nd||{};
+const DUALRX=[['bar',/\b(bars?|pubs?|tavern|saloon|taproom|tap ?house|brew(ery|ing|house|works)?|lounge|alehouse|distillery)\b/i],['coffee',/\b(caf[eé]s?|coffee|espresso|roast(er|ers|ery)?)\b/i],['rest',/\b(restaurant|grill|grille|kitchen|diner|bistro|steak ?house|eatery|pizz(a|eria)|bbq|barbecue|smokehouse|brasserie|taqueria|cantina)\b/i],['ice',/\b(ice ?cream|creamery|gelato|scoop|frozen yogurt|custard|sundae)\b/i]];
+function dualSugg(items){
+  const out=[];
+  items.forEach(o=>{
+    if(tOf(o).g!=='food'||nameMissing(o))return;
+    const have=new Set(togsOf(o).map(t=>t.id)),miss=[];
+    DUALRX.forEach(([id,rx])=>{if(!have.has(id)&&rx.test(o.name)&&!nd()['dx|'+o.id+'|'+id])miss.push(id)});
+    if(miss.length)out.push({o,miss});
+  });
+  return out.sort((a,b)=>String(a.o.name).localeCompare(String(b.o.name)));
+}
 const canonCui=(c,name)=>{if(!c)return null;const lab=CUI_ORDER.find(x=>x.toLowerCase()===String(c).toLowerCase());return lab||cuisineOf({cuisine:String(c)},name||'')};
 function nameMissing(o){
   const d=LAYERS[o.layer]||{},nm=String(o.name||'').trim().toLowerCase();
@@ -1263,10 +1284,13 @@ function applyFix(id,f){
 }
 function delPlace(id){if(S.pois.some(p=>p.id===id))S.pois=S.pois.filter(p=>p.id!==id);else rec(id).del=1}
 const STOP=new Set(['the','and','of','at','a','co','inc','llc','company']);
-const tokSet=s=>new Set(String(s||'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9 ]+/g,' ').split(/\s+/).filter(t=>t&&!STOP.has(t)));
-const GEN=new Set(['restaurant','cafe','coffee','bar','grill','pub','kitchen','shop','house','roasters','bistro','eatery','company']);
+const tokSet=s=>{const t=new Set(String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/['’`]/g,'').replace(/&/g,' and ').replace(/[^a-z0-9 ]+/g,' ').split(/\s+/).map(w=>w.length>3&&w.endsWith('s')&&!w.endsWith('ss')?w.slice(0,-1):w).filter(w=>w&&!STOP.has(w)));
+  const k=[...t].filter(w=>!GEN.has(w));t.j=(k.length?k:[...t]).join('');return t};
+const lev=(a,b)=>{const m=a.length,n=b.length;if(Math.abs(m-n)>2)return 9;let p=Array.from({length:n+1},(_,i)=>i);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]};
+const GEN=new Set(['restaurant','cafe','coffee','bar','grill','pub','kitchen','shop','house','roasters','bistro','eatery','company','pizza','pizzeria']);
 function sameName(a,b){
   if(!a.size||!b.size)return false;
+  if(a.j&&b.j){if(a.j===b.j)return true;const m=Math.min(a.j.length,b.j.length);if(m>=5&&(a.j.includes(b.j)||b.j.includes(a.j)))return true;if(m>=6&&lev(a.j,b.j)<=Math.max(1,Math.floor(m*.15)))return true}
   const sa=new Set([...a].filter(t=>!GEN.has(t))),sb=new Set([...b].filter(t=>!GEN.has(t)));
   if(!sa.size||!sb.size){return a.size===b.size&&[...a].every(t=>b.has(t))}
   const [x,y]=sa.size<=sb.size?[sa,sb]:[sb,sa];
@@ -1288,7 +1312,7 @@ function findDups(items){
     for(let di=-1;di<=1;di++)for(let dj=-1;dj<=1;dj++){
       const l=B.get(gk(o)+'|'+(i+di)+'|'+(j+dj));if(!l)continue;
       for(const p of l){
-        if(p.id<=o.id||!sameName(tk.get(o.id),tk.get(p.id))||meters(o,p)>120)continue;
+        if(p.id<=o.id||!sameName(tk.get(o.id),tk.get(p.id))||meters(o,p)>200)continue;
         par.set(f(o.id),f(p.id));
       }
     }
@@ -1354,6 +1378,8 @@ function renderClean(){
     <small>Tick places, then Merge or Delete them. Merge keeps the ● one. Merge as dual keeps one place that counts in both categories. They are within ${Math.round(far*3.281)} ft of each other.</small>
     <div class="row">${b('cmapg','Show on map','g')}${b('cmerge','Merge'+(ch.length?' ('+ch.length+')':''),'b',ch.length<2)}${b('cmergedual','Merge as dual','g',ch.length<2)}${b('cmergeg','Merge all','g')}${b('cdel','Delete'+(ch.length?' ('+ch.length+')':''),'g',ch.length<1)}${b('cnodup','Not duplicates','g')}</div></div>`};
   const sec=(k,t,n)=>`<button class="li" data-a="ctog" data-k="${k}" style="grid-template-columns:24px 1fr;border-bottom:1px solid var(--ln)"><span>${cOpen[k]?'▾':'▸'}</span><div><b style="font-size:16px">${t}</b> <small style="display:inline">${n}</small></div></button>`;
+  const ds=dualSugg(allItems().filter(o=>!cGroup||tOf(o).g===cGroup));
+  const drow=({o,miss})=>`<div class="cc"><div class="row" style="margin:0;flex-wrap:nowrap">${ib(tOf(o).e,tOf(o).c,26)}<div style="flex:1;min-width:0"><b style="font-weight:600">${esc(o.name)}</b><small style="margin:0">${esc(placeLabel(o))}</small></div></div><div class="row" style="margin-top:6px">${miss.map(t=>`<button class="b" data-a="csugg" data-id="${esc(o.id)}" data-t="${t}" style="padding:6px 12px">+ ${esc(TOG[t].n)}</button>`).join('')}<button class="g" data-a="csugno" data-id="${esc(o.id)}" style="padding:6px 12px">Not dual</button></div></div>`;
   const ignN=Object.keys(ign()).length;
   $('#settings').innerHTML=`<div class="row" style="margin-top:0"><button class="g" data-a="cback" style="padding:6px 12px">← Settings</button></div>
   <b style="font-size:18px">Clean places</b>
@@ -1366,8 +1392,10 @@ function renderClean(){
   ${cOut?`<textarea id="cx" rows="4" readonly>${esc(cOut)}</textarea>`:''}
   <textarea id="cf" rows="2" placeholder="Paste fixes from Claude here"></textarea><div class="row" style="margin-top:0"><button class="g" data-a="capply" style="padding:6px 12px">Apply fixes</button>${ignN?`<button class="g" data-a="cunign" style="padding:6px 12px">Show ${ignN} ignored</button>`:''}</div>
   ${miss.slice(0,cLimit).map(mrow).join('')}${miss.length>cLimit?'<div class="row"><button class="g" data-a="cmore">Show more</button></div>':''}`:''}
+  ${sec('dual','Suggested dual places',ds.length+(ds.length===1?' place':' places'))}
+  ${cOpen.dual?`<small>Names that hint at a second category, like “Pub” or “Café”. Tap a button to make the place count in both.</small>${ds.length>1?'<div class="row"><button class="g" data-a="csuggall">Accept all ('+ds.length+')</button></div>':''}${ds.slice(0,cLimit).map(drow).join('')}${ds.length>cLimit?'<div class="row"><button class="g" data-a="cmore">Show more</button></div>':''}`:''}
   ${sec('dups','Possible duplicates',dups.length+(dups.length===1?' group':' groups'))}
-  ${cOpen.dups?`<small>Same kind of place, similar name, within about 120 m.</small>${cOpen.miss?'':`<small id="cs">${esc(cStatus)}</small>`}
+  ${cOpen.dups?`<small>Same kind of place, similar name, within about 200 m. Capital letters, punctuation, plurals and small typos are ignored.</small>${cOpen.miss?'':`<small id="cs">${esc(cStatus)}</small>`}
   ${dups.length>1?'<div class="row"><button class="g" data-a="cmergeall">Merge every group ('+dups.length+')</button></div>':''}
   ${dups.slice(0,cLimit).map(grow).join('')}${dups.length>cLimit?'<div class="row"><button class="g" data-a="cmore">Show more</button></div>':''}`:''}`;
   $('#settings').scrollTop=sc;
@@ -1408,6 +1436,10 @@ const act={
   cign:d=>{const o=find(d.id);if(o)missingOf(o).forEach(f=>ign()[o.id+'|'+f]=1);save();renderClean()},
   cunign:()=>{S.ign={};save();renderClean()},
   cmap:d=>{const o=find(d.id);if(o)showItemsOnMap([o])},
+  csugg:d=>{const r=rec(d.id),x=new Set(r.x||[]);x.add(d.t);r.x=[...x];save();refresh();renderClean()},
+  csugno:d=>{const o=find(d.id);if(o)dualSugg([o]).forEach(z=>z.miss.forEach(t=>{nd()['dx|'+d.id+'|'+t]=1}));save();renderClean()},
+  csuggall:()=>{dualSugg(allItems()).forEach(({o,miss})=>{const r=rec(o.id),x=new Set(r.x||[]);miss.forEach(t=>x.add(t));r.x=[...x]});save();refresh();renderClean()},
+  xopen:()=>{xOpen=!xOpen;showPoi(curId)},
   xtog:d=>{const r=rec(curId),x=new Set(r.x||[]);if(x.has(d.id))x.delete(d.id);else x.add(d.id);r.x=[...x];if(!r.x.length)delete r.x;save();TON[d.id]=TON[d.id]||false;refresh();showPoi(curId)},
   cmergedual:d=>{
     const g=cleanData().dups.find(x=>x.key===d.k),sel=cSel[d.k]||new Set();if(!g)return;
@@ -1448,6 +1480,8 @@ const act={
   ckeep:d=>{cKeep[d.k]=d.id;renderClean()},
   refine:()=>refineStart(curId),
   addd:()=>{setMode('drive');driveStart(null,'scenic')},
+  addplace:()=>{sheet('<b>Add a place</b><small>Tap the map where it goes. Burnout / drift spots and shooting spots are place types too.</small><div class="row"><button class="g" data-a="close">Cancel</button></div>')},
+  addroute:()=>{sheet(`<b>Add a route</b><small>Pick the kind. Then tap the map to drop the start, stops and end.</small><div class="row"><button class="b" data-a="addd">${ic('drive',16)} Scenic drive</button><button class="b" data-a="addpull">${ic('pull',16)} Pull / launch</button><button class="g" data-a="close">Cancel</button></div>`)},
   addpull:()=>{setMode('drive');driveStart(null,'pull')},
   adddrift:()=>{poiPre='drift';sheet('<b>Burnout / drift spot</b><small>Tap the map where the spot is.</small><div class="row"><button class="g" data-a="close">Cancel</button></div>')},
   sycreate:()=>{SY={code:newCode(),base:{},last:0};saveSY();syncMsg='';syncUI();syncNow(true)},
@@ -1515,6 +1549,7 @@ const act={
   bmore:()=>{bLimit+=150;renderList()},
   bopen:d=>showPoi(d.id),
   onmap:()=>{const id=curId,o=find(id);if(!o)return;TON[tOf(o).id]=true;showTab('explore');map.setView([o.lat,o.lon],Math.max(map.getZoom(),15));ensure();refresh();showPoi(id)},
+  lgrp:d=>{lOpen[d.id]=!lOpen[d.id];placesSheet()},
   clearlay:()=>{Object.keys(TON).forEach(k=>{TON[k]=false});CUI.clear();refresh();placesSheet()},
   tog:d=>{TON[d.id]=!TON[d.id];ensure();refresh();placesSheet()},
   cui:d=>{if(CUI.has(d.c))CUI.delete(d.c);else CUI.add(d.c);refresh();placesSheet()},
@@ -1540,15 +1575,15 @@ const act={
   restore:()=>{Object.keys(S.meta).forEach(k=>{delete S.meta[k].del});save();refresh();renderSettings()},
   hidefog:()=>{S.hideFog=!S.hideFog;trailPane();save();refresh();renderSettings()},
   base:d=>{setBase(d.k);save();styleSheet()},
-  lands:()=>{S.lands=!S.lands;save();loadLand();styleSheet()},
-  cretry:()=>{loadCounty(true);styleSheet()},
-  outline:()=>{S.outline=S.outline===false;save();drawCounty();styleSheet()},
+  lands:()=>{S.lands=!S.lands;save();loadLand();reSheet()},
+  cretry:()=>{loadCounty(true);reSheet()},
+  outline:()=>{S.outline=S.outline===false;save();drawCounty();reSheet()},
   export:()=>{const t=JSON.stringify({s:S,rev:[...rev]});$('#bk').value=t;$('#bk').select();try{navigator.clipboard.writeText(t);say('Backup copied')}catch(e){say('Select all and copy the text')}},
   import:()=>{
     try{
       const j=JSON.parse($('#bk').value);
       const dl=S.dl,dlv=S.dlv,pk=S.packs;
-      S={...S,...j.s};S.dl=dl;S.dlv=dlv;S.packs=pk;S.set={...SET_DEF,...(S.set||{})};brush=S.set.brush;rev=new Set(j.rev||[]);
+      S={...S,...j.s};S.dl=dl;S.dlv=dlv;S.packs=pk;S.set={...SET_DEF,...(S.set||{})};brush=S.set.brush;rev=new Set([...(j.rev||[]),...revUnpack(j.rz)]);
       S.pois=(S.pois||[]).map(p=>({...p,cu:1,layer:p.layer||MIG[p.cat]||'mine'}));S.meta=S.meta||{};
       save();setBase(S.base);trailPane();drawFog();loadLand();refresh();say('Backup imported');
     }catch(e){say('That isn’t a valid backup')}
